@@ -1,0 +1,12 @@
+export const SITE_CONFIG = {
+  brand: {
+    name: 'Puneet Traders',
+    homeUrl: '/',
+    headerImage: '/assets/brand/header-branding-2x.png',
+  },
+  header: {
+    searchLabel: 'Search',
+    cartLabel: 'Shopping cart',
+    accountLabel: 'My account',
+  },
+} as const;

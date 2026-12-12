@@ -1,0 +1,77 @@
+<section
+  class="hero-section"
+  aria-label="Promotional banners"
+  (mouseenter)="pauseAutoSlide()"
+  (mouseleave)="resumeAutoSlide()"
+>
+  <div class="page-container">
+    @if (banners.length > 0) {
+      <div class="hero-carousel">
+        <div
+          class="hero-track"
+          [class.no-transition]="!transitionEnabled()"
+          [style.transform]="'translate3d(-' + activeIndex() * 100 + '%, 0, 0)'"
+          (transitionend)="onTransitionEnd($event)"
+        >
+          @for (slide of carouselSlides; track slide.key) {
+            <div class="hero-slide">
+              @if (slide.banner.link) {
+                <a class="hero-banner" [href]="slide.banner.link">
+                  <img
+                    class="hero-image"
+                    [src]="slide.banner.image"
+                    [alt]="slide.banner.alt"
+                    loading="eager"
+                    decoding="async"
+                  />
+                </a>
+              } @else {
+                <div class="hero-banner">
+                  <img
+                    class="hero-image"
+                    [src]="slide.banner.image"
+                    [alt]="slide.banner.alt"
+                    loading="eager"
+                    decoding="async"
+                  />
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        @if (banners.length > 1) {
+          <button
+            class="carousel-arrow previous"
+            type="button"
+            aria-label="Previous banner"
+            (click)="previousSlide()"
+          >
+            &#10094;
+          </button>
+
+          <button
+            class="carousel-arrow next"
+            type="button"
+            aria-label="Next banner"
+            (click)="nextSlide()"
+          >
+            &#10095;
+          </button>
+
+          <div class="carousel-dots">
+            @for (banner of banners; track banner.id; let i = $index) {
+              <button
+                class="carousel-dot"
+                type="button"
+                [class.active]="currentBannerIndex === i"
+                [attr.aria-label]="'Go to banner ' + (i + 1)"
+                (click)="goToSlide(i)"
+              ></button>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>

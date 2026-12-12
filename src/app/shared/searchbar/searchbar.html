@@ -1,0 +1,36 @@
+<section class="search-section" aria-label="Product search">
+  <form
+    class="search-bar"
+    role="search"
+    (submit)="$event.preventDefault(); submitSearch(searchInput.value)"
+  >
+    <span class="microphone-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <rect x="9" y="2.5" width="6" height="12" rx="3"
+          stroke="currentColor" stroke-width="1.8" />
+        <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-4 0h8"
+          stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" />
+      </svg>
+    </span>
+
+    <input
+      #searchInput
+      class="search-input"
+      type="search"
+      placeholder="Search for products, brands and categories..."
+      aria-label="Search products"
+      autocomplete="off"
+    />
+
+    <button class="search-button" type="submit" aria-label="Search">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="10.8" cy="10.8" r="6.8"
+          stroke="currentColor" stroke-width="2" />
+        <path d="m16 16 5 5"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" />
+      </svg>
+    </button>
+  </form>
+</section>

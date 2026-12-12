@@ -1,0 +1,53 @@
+<header class="site-header">
+  <div class="header-container">
+    <a
+      class="brand"
+      [href]="config.brand.homeUrl"
+      [attr.aria-label]="config.brand.name + ' home'"
+    >
+      <img
+        class="brand-image"
+        [src]="config.brand.headerImage"
+        [alt]="config.brand.name"
+        width="297"
+        height="73"
+      />
+    </a>
+
+    <div class="header-actions">
+      <button
+        class="icon-button"
+        type="button"
+        [attr.aria-label]="config.header.searchLabel"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.8" cy="10.8" r="6.8"></circle>
+          <path d="m16 16 5 5"></path>
+        </svg>
+      </button>
+
+      <button
+        class="icon-button"
+        type="button"
+        [attr.aria-label]="config.header.cartLabel"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.5L22 8H6"></path>
+          <circle cx="10" cy="20" r="1"></circle>
+          <circle cx="18" cy="20" r="1"></circle>
+        </svg>
+      </button>
+
+      <button
+        class="icon-button"
+        type="button"
+        [attr.aria-label]="config.header.accountLabel"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="8" r="4"></circle>
+          <path d="M4 21a8 8 0 0 1 16 0"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>

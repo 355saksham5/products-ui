@@ -1,1 +1,107 @@
-/* You can add global styles to this file, and also import other style files */
+
+/* =====================================================
+   PUNEET TRADERS — GLOBAL DESIGN SYSTEM
+   ===================================================== */
+
+/* 1. Centralised design tokens */
+:root {
+  /* Brand colours */
+  --color-primary: #8000b9;
+  --color-primary-dark: #650091;
+  --color-secondary: #ffdf45;
+
+  /* Backgrounds */
+  --color-page-bg: #fff8e8;
+  --color-surface: #ffffff;
+  --color-banner-bg: #fff0a8;
+
+  /* Text */
+  --color-text-primary: #29232d;
+  --color-text-secondary: #716a75;
+  --color-text-light: #ffffff;
+
+  /* Accents */
+  --color-accent-orange: #ff8a36;
+  --color-accent-green: #3c9b62;
+
+  /* Typography */
+  --font-family-base: 'Poppins', sans-serif;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Layout */
+  --container-width: 1440px;
+  --page-padding: 24px;
+
+  /* Borders and shadows */
+  --radius-small: 10px;
+  --radius-medium: 18px;
+  --radius-large: 26px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 4px 16px rgba(48, 28, 57, 0.08);
+}
+
+/* 2. Consistent box sizing */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* 3. Base document styles */
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--color-page-bg);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-base);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* 4. Shared layout utility */
+.page-container {
+  width: min(
+    100% - (var(--page-padding) * 2),
+    var(--container-width)
+  );
+  margin-inline: auto;
+}
+
+/* 5. Responsive spacing */
+@media (max-width: 768px) {
+  :root {
+    --page-padding: 16px;
+  }
+}
