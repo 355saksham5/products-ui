@@ -1,0 +1,553 @@
+
+<div class="admin-dashboard">
+
+  <!-- Dashboard Header -->
+  <header class="dashboard-heading">
+    <div class="dashboard-title-group">
+      <p class="dashboard-eyebrow">
+        {{ config.brand.name }} / ADMIN
+      </p>
+      <h1>Inventory Dashboard</h1>
+      <p class="dashboard-subtitle">
+        Manage your product categories and inventory.
+      </p>
+    </div>
+
+    <button
+      type="button"
+      class="upload-bill-button"
+      (click)="openUploadDialog()"
+    >
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M12 16V4M7 9L12 4L17 9M5 15V20H19V15"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span>Upload Bill</span>
+    </button>
+  </header>
+
+  <!-- Category Section -->
+  <section class="inventory-section">
+
+    <div class="section-heading">
+      <div>
+        <h2>Category Overview</h2>
+        <p>Manage and organise your product categories.</p>
+      </div>
+
+      <span class="category-count">
+        {{ categories().length }} Categories
+      </span>
+    </div>
+
+    <!-- API Error -->
+    @if (!isLoadingCategories() && categoryError()) {
+      <p class="inline-error" role="alert">
+        {{ categoryError() }}
+      </p>
+    }
+
+    <!-- Category Grid -->
+    <div class="category-grid">
+
+      <!-- Loading State -->
+      @if (isLoadingCategories()) {
+        <div class="category-loading">
+          <span class="loading-spinner"></span>
+          <p>Loading categories...</p>
+        </div>
+      }
+
+      <!-- Existing Categories -->
+      @for (category of categories(); track category.categoryId) {
+        <article
+          class="category-card clickable"
+          role="link"
+          tabindex="0"
+          [attr.aria-label]="'Open ' + category.name + ' products'"
+          (click)="openCategory(category)"
+          (keydown.enter)="openCategory(category)"
+          (keydown.space)="$event.preventDefault(); openCategory(category)"
+        >
+
+          <!-- Category Image -->
+          <div class="category-image-wrapper">
+
+            @if (
+              category.imagePath &&
+              !failedCategoryImages().has(category.categoryId)
+            ) {
+              <img
+                [src]="getCategoryImageUrl(category.imagePath)"
+                [alt]="category.name"
+                loading="lazy"
+                (error)="onCategoryImageError(category.categoryId)"
+              />
+            } @else {
+              <div class="category-image-placeholder">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path
+                    d="M4 5H20V19H4V5Z"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    d="M4 16L9 11L13 15L16 12L20 16"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+            }
+
+          </div>
+
+          <!-- Category Information -->
+          <div class="category-card-content">
+            <h3>{{ category.name }}</h3>
+
+            <p>{{ category.productCount ?? 0 }} Products</p>
+
+            <span
+              class="category-status"
+              [class.inactive]="category.isActive === false"
+            >
+              {{ category.isActive === false ? 'Inactive' : 'Active' }}
+            </span>
+          </div>
+
+          <!-- Category Actions -->
+          <div class="category-card-actions">
+
+            <button
+              type="button"
+              class="edit-category-button"
+              (click)="$event.stopPropagation(); openEditCategoryDialog(category)"
+              [disabled]="isDeletingCategory() || isUpdatingCategory()"
+              aria-label="Edit category"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M12 20H21"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M16.5 3.5A2.12 2.12 0 0 1 19.5 6.5L8 18L4 19L5 15L16.5 3.5Z"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              Edit
+            </button>
+
+            <button
+              type="button"
+              class="delete-category-button"
+              (click)="$event.stopPropagation(); openDeleteCategoryDialog(category)"
+              [disabled]="isDeletingCategory() || isUpdatingCategory()"
+              aria-label="Delete category"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M3 6H21M8 6V4H16V6M19 6L18 20H6L5 6"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M10 11V16M14 11V16"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+              </svg>
+              Delete
+            </button>
+
+          </div>
+
+        </article>
+      }
+
+      <!-- Empty State -->
+      @if (
+        !isLoadingCategories() &&
+        !categoryError() &&
+        categories().length === 0
+      ) {
+        <p class="empty-category-message">
+          No categories found. Add your first category.
+        </p>
+      }
+
+      <!-- Add Category Card -->
+      @if (!isLoadingCategories()) {
+        <button
+          type="button"
+          class="add-category-card"
+          (click)="openCategoryDialog()"
+        >
+          <span class="add-category-icon">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 5V19M5 12H19"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </span>
+
+          <strong>Add Category</strong>
+          <span>Create a new product category</span>
+        </button>
+      }
+
+    </div>
+  </section>
+
+  <!-- Add / Edit Category Dialog -->
+  @if (isCategoryDialogOpen()) {
+    <div
+      class="dialog-backdrop"
+      (click)="closeCategoryDialog()"
+    >
+      <div
+        class="upload-dialog category-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="categoryDialogTitle"
+        (click)="$event.stopPropagation()"
+      >
+
+        <div class="dialog-heading">
+          <div>
+            <h2 id="categoryDialogTitle">
+              {{ isEditingCategory() ? 'Update Category' : 'Add New Category' }}
+            </h2>
+
+            <p>
+              {{
+                isEditingCategory()
+                  ? 'Update category details and image.'
+                  : 'Add a category to your product inventory.'
+              }}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            class="dialog-close-button"
+            aria-label="Close dialog"
+            (click)="closeCategoryDialog()"
+          >
+            &times;
+          </button>
+        </div>
+
+        <form
+          class="category-form"
+          (submit)="
+            $event.preventDefault();
+            isEditingCategory() ? updateCategory() : createCategory()
+          "
+        >
+
+          <!-- Category Name -->
+          <div class="form-field">
+            <label for="categoryName">
+              Category Name
+              <span class="required-mark">*</span>
+            </label>
+
+            <input
+              id="categoryName"
+              name="categoryName"
+              type="text"
+              placeholder="e.g. Beverages, Snacks, Personal Care"
+              [value]="categoryName()"
+              (input)="onCategoryNameChange($any($event.target).value)"
+              minlength="2"
+              maxlength="150"
+              required
+            />
+          </div>
+
+          <!-- Category Image -->
+          <div class="form-field">
+            <label for="categoryImage">
+              Category Image
+              <span class="optional-label">Optional</span>
+            </label>
+
+            <label class="category-image-upload" for="categoryImage">
+              <input
+                id="categoryImage"
+                name="categoryImage"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                (change)="onCategoryImageSelected($event)"
+              />
+
+              <span class="upload-icon">↑</span>
+
+              <strong>
+                {{ selectedCategoryImage()?.name || 'Choose category image' }}
+              </strong>
+
+              <span>PNG, JPG or WEBP · Maximum 5 MB</span>
+            </label>
+
+            <!-- New Image Preview -->
+            @if (categoryImagePreview()) {
+              <div class="category-image-preview">
+                <img
+                  [src]="categoryImagePreview()"
+                  alt="Selected category image preview"
+                />
+              </div>
+            }
+
+            <!-- Existing Image During Edit -->
+            @else if (
+              isEditingCategory() &&
+              editingCategory()?.imagePath
+            ) {
+              <div class="category-image-preview">
+                <img
+                  [src]="getCategoryImageUrl(editingCategory()!.imagePath)"
+                  alt="Current category image"
+                />
+                <p>Current category image</p>
+              </div>
+            }
+          </div>
+
+          <!-- Create Error -->
+          @if (!isEditingCategory() && createCategoryError()) {
+            <p class="form-feedback form-error" role="alert">
+              {{ createCategoryError() }}
+            </p>
+          }
+
+          <!-- Update Error -->
+          @if (isEditingCategory() && updateCategoryError()) {
+            <p class="form-feedback form-error" role="alert">
+              {{ updateCategoryError() }}
+            </p>
+          }
+
+          <div class="dialog-actions">
+
+            <button
+              type="button"
+              class="cancel-button"
+              (click)="closeCategoryDialog()"
+              [disabled]="isCreatingCategory() || isUpdatingCategory()"
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              class="create-category-button"
+              [disabled]="isCreatingCategory() || isUpdatingCategory()"
+            >
+              @if (isCreatingCategory()) {
+                <span class="loading-spinner"></span>
+                Creating...
+              } @else if (isUpdatingCategory()) {
+                <span class="loading-spinner"></span>
+                Updating...
+              } @else if (isEditingCategory()) {
+                Update Category
+              } @else {
+                Create Category
+              }
+            </button>
+
+          </div>
+
+        </form>
+      </div>
+    </div>
+  }
+
+  <!-- Delete Confirmation Dialog -->
+  @if (isDeleteDialogOpen()) {
+    <div
+      class="dialog-backdrop"
+      (click)="closeDeleteCategoryDialog()"
+    >
+      <div
+        class="upload-dialog delete-category-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="deleteCategoryTitle"
+        (click)="$event.stopPropagation()"
+      >
+
+        <div class="dialog-heading">
+          <div>
+            <h2 id="deleteCategoryTitle">Delete Category?</h2>
+            <p>This action will deactivate the category.</p>
+          </div>
+
+          <button
+            type="button"
+            class="dialog-close-button"
+            aria-label="Close dialog"
+            (click)="closeDeleteCategoryDialog()"
+          >
+            &times;
+          </button>
+        </div>
+
+        @if (deletingCategory(); as category) {
+
+          <div class="delete-category-details">
+            <strong>{{ category.name }}</strong>
+
+            <p>
+              {{ category.productCount ?? 0 }} products associated with this category.
+            </p>
+          </div>
+
+          @if ((category.productCount ?? 0) > 0) {
+            <p class="form-feedback form-error" role="alert">
+              This category cannot be deleted because it contains
+              {{ category.productCount }} product(s).
+              Move or remove those products first.
+            </p>
+          } @else {
+            <p class="delete-warning">
+              Are you sure you want to delete this category?
+              It will no longer appear in the active category list.
+            </p>
+          }
+
+        }
+
+        @if (deleteCategoryError()) {
+          <p class="form-feedback form-error" role="alert">
+            {{ deleteCategoryError() }}
+          </p>
+        }
+
+        <div class="dialog-actions">
+
+          <button
+            type="button"
+            class="cancel-button"
+            (click)="closeDeleteCategoryDialog()"
+            [disabled]="isDeletingCategory()"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            class="delete-category-confirm-button"
+            (click)="confirmDeleteCategory()"
+            [disabled]="
+              isDeletingCategory() ||
+              !deletingCategory() ||
+              (deletingCategory()?.productCount ?? 0) > 0
+            "
+          >
+            @if (isDeletingCategory()) {
+              <span class="loading-spinner"></span>
+              Deleting...
+            } @else {
+              Delete Category
+            }
+          </button>
+
+        </div>
+
+      </div>
+    </div>
+  }
+
+  <!-- Upload Bill Dialog -->
+  @if (isUploadDialogOpen()) {
+    <div
+      class="dialog-backdrop"
+      (click)="closeUploadDialog()"
+    >
+      <div
+        class="upload-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="uploadDialogTitle"
+        (click)="$event.stopPropagation()"
+      >
+
+        <div class="dialog-heading">
+          <div>
+            <h2 id="uploadDialogTitle">Upload Bill</h2>
+            <p>Select a bill file to continue.</p>
+          </div>
+
+          <button
+            type="button"
+            class="dialog-close-button"
+            aria-label="Close dialog"
+            (click)="closeUploadDialog()"
+          >
+            &times;
+          </button>
+        </div>
+
+        <label class="upload-dropzone">
+          <input
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png"
+            (change)="onFileSelected($event)"
+          />
+
+          <span class="upload-icon">↑</span>
+
+          <strong>
+            {{ selectedFile()?.name || 'Choose a bill file' }}
+          </strong>
+
+          <span>PDF, JPG or PNG</span>
+        </label>
+
+        <div class="dialog-actions">
+          <button
+            type="button"
+            class="cancel-button"
+            (click)="closeUploadDialog()"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            class="create-category-button"
+            [disabled]="!selectedFile()"
+            (click)="finishSelection()"
+          >
+            Done
+          </button>
+        </div>
+
+      </div>
+    </div>
+  }
+
+</div>

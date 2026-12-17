@@ -1,5 +1,7 @@
 <header class="site-header">
   <div class="header-container">
+
+    <!-- Brand -->
     <a
       class="brand"
       [href]="config.brand.homeUrl"
@@ -15,6 +17,33 @@
     </a>
 
     <div class="header-actions">
+
+      <!-- Admin / Home Toggle: Admin users only -->
+      @if (isAdmin) {
+        <a
+          class="admin-tab"
+          [routerLink]="navigationUrl()"
+          [attr.aria-label]="navigationLabel()"
+          [title]="navigationLabel()"
+        >
+          @if (isAdminPage()) {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m3 10 9-7 9 7"></path>
+              <path d="M5 9v12h14V9"></path>
+              <path d="M9 21v-7h6v7"></path>
+            </svg>
+          } @else {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <path d="M8 8h8M8 12h8M8 16h5"></path>
+            </svg>
+          }
+
+          <span>{{ navigationLabel() }}</span>
+        </a>
+      }
+
+      <!-- Search -->
       <button
         class="icon-button"
         type="button"
@@ -26,6 +55,7 @@
         </svg>
       </button>
 
+      <!-- Cart -->
       <button
         class="icon-button"
         type="button"
@@ -38,16 +68,25 @@
         </svg>
       </button>
 
+      <!-- Account -->
       <button
         class="icon-button"
         type="button"
         [attr.aria-label]="config.header.accountLabel"
+        (click)="openLoginDialog()"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="8" r="4"></circle>
           <path d="M4 21a8 8 0 0 1 16 0"></path>
         </svg>
       </button>
+
     </div>
   </div>
 </header>
+
+<!-- Login Dialog -->
+<app-login-dialog
+  [isOpen]="isLoginDialogOpen()"
+  (closed)="closeLoginDialog()"
+/>

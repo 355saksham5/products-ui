@@ -1,11 +1,74 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import {
+  ApplicationConfig,
+  PLATFORM_ID,
+  inject,
+  provideAppInitializer,
+  provideBrowserGlobalErrorListeners,
+} from '@angular/core';
+
+import { isPlatformBrowser } from '@angular/common';
 import { provideRouter } from '@angular/router';
-import { routes } from './app.routes';
+
+import {
+  provideHttpClient,
+  withFetch,
+  withInterceptors,
+} from '@angular/common/http';
+
 import { provideClientHydration } from '@angular/platform-browser';
+
+import { catchError, firstValueFrom, map, of } from 'rxjs';
+
+import { routes } from './app.routes';
+import { authInterceptor } from './core/auth/auth.interceptor';
+import { TokenRefreshService } from './core/auth/token-refresh.service';
+import { TokenService } from './core/auth/token.service';
+
+function initializeAuthentication(): Promise<void> {
+  const platformId = inject(PLATFORM_ID);
+  const tokenRefreshService = inject(TokenRefreshService);
+  const tokenService = inject(TokenService);
+
+  // Do not execute authentication refresh during server-side rendering.
+  if (!isPlatformBrowser(platformId)) {
+    return Promise.resolve();
+  }
+
+  return firstValueFrom(
+    tokenRefreshService.refreshAccessToken().pipe(
+      map(() => undefined),
+
+      catchError((error: unknown) => {
+        // Invalid or expired refresh session.
+        if (
+          error instanceof Error &&
+          'status' in error &&
+          (error.status === 401 || error.status === 403)
+        ) {
+          tokenService.clearTokens();
+        }
+
+        // Authentication failure must not prevent the application
+        // from starting.
+        return of(undefined);
+      })
+    )
+  );
+}
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes), provideClientHydration()
-  ]
+
+    provideRouter(routes),
+
+    provideHttpClient(
+      withFetch(),
+      withInterceptors([authInterceptor])
+    ),
+
+    provideClientHydration(),
+
+    provideAppInitializer(initializeAuthentication),
+  ],
 };

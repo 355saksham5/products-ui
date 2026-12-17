@@ -1,0 +1,327 @@
+@if (isOpen) {
+  <div
+    class="login-backdrop"
+    (click)="closeDialog()"
+  >
+    <section
+      class="login-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="login-title"
+      (click)="$event.stopPropagation()"
+    >
+
+      <!-- Close button -->
+      <button
+        class="close-button"
+        type="button"
+        aria-label="Close login dialog"
+        (click)="closeDialog()"
+      >
+        &times;
+      </button>
+
+      <!-- Brand section -->
+      <div class="login-brand">
+
+        <div class="brand">
+          <img
+            class="brand-image"
+            [src]="config.brand.headerImage"
+            [alt]="config.brand.name"
+            width="297"
+            height="73"
+          />
+        </div>
+
+        <h2 id="login-title">
+          {{ step() === 'details'
+            ? 'Shopping made simpler.'
+            : 'Almost there!' }}
+        </h2>
+
+        <p>
+          {{ step() === 'details'
+            ? 'Your everyday essentials, just a step away.'
+            : 'Verify your mobile number to continue.' }}
+        </p>
+
+      </div>
+
+      <div class="login-content">
+
+        <!-- ================================= -->
+        <!-- REGISTRATION SCREEN -->
+        <!-- ================================= -->
+
+        @if (step() === 'details') {
+
+          <div class="form-heading">
+            <h3>Welcome to {{ config.brand.name }}!</h3>
+            <p>Enter your details to get started.</p>
+          </div>
+
+          <form
+            [formGroup]="registrationForm"
+            (ngSubmit)="continueWithOtp()"
+            novalidate
+          >
+
+            <!-- Full name -->
+            <div class="form-field">
+
+              <label for="fullName">
+                Full name *
+              </label>
+
+              <input
+                id="fullName"
+                type="text"
+                formControlName="fullName"
+                placeholder="Enter your full name"
+                autocomplete="name"
+                maxlength="100"
+                [class.invalid]="fullName.touched && fullName.invalid"
+              />
+
+              @if (fullName.touched && fullName.invalid) {
+                <span class="field-error">
+
+                  @if (
+                    fullName.hasError('required') ||
+                    fullName.hasError('whitespace')
+                  ) {
+                    Please enter your name.
+                  } @else if (fullName.hasError('minlength')) {
+                    Name must contain at least 2 characters.
+                  } @else if (fullName.hasError('maxlength')) {
+                    Name cannot exceed 100 characters.
+                  } @else {
+                    Please enter a valid name.
+                  }
+
+                </span>
+              }
+
+            </div>
+
+            <!-- Mobile number -->
+            <div class="form-field">
+
+              <label for="mobileNumber">
+                Mobile number *
+              </label>
+
+              <div
+                class="phone-input"
+                [class.invalid]="mobileNumber.touched && mobileNumber.invalid"
+              >
+
+                <span class="country-code">
+                  🇮🇳 +91
+                </span>
+
+                <input
+                  id="mobileNumber"
+                  type="tel"
+                  formControlName="mobileNumber"
+                  placeholder="10-digit mobile number"
+                  autocomplete="tel-national"
+                  inputmode="numeric"
+                  maxlength="10"
+                />
+
+              </div>
+
+              @if (mobileNumber.touched && mobileNumber.invalid) {
+                <span class="field-error">
+
+                  @if (mobileNumber.hasError('required')) {
+                    Mobile number is required.
+                  } @else {
+                    Enter a valid 10-digit Indian mobile number.
+                  }
+
+                </span>
+              }
+
+            </div>
+
+            <!-- Optional city -->
+            <div class="form-field">
+
+              <label for="city">
+                City / Town / Village
+                <span class="optional-label">
+                  Optional
+                </span>
+              </label>
+
+              <input
+                id="city"
+                type="text"
+                formControlName="city"
+                placeholder="Enter your city, town or village"
+                autocomplete="address-level2"
+                maxlength="150"
+                [class.invalid]="city.touched && city.invalid"
+              />
+
+              @if (city.touched && city.invalid) {
+                <span class="field-error">
+                  Please enter a valid location (maximum 150 characters).
+                </span>
+              }
+
+            </div>
+
+            <!-- API error -->
+            @if (serverError()) {
+              <div
+                class="form-error"
+                role="alert"
+                aria-live="polite"
+              >
+                <span class="error-icon">!</span>
+                <span>{{ serverError() }}</span>
+              </div>
+            }
+
+            <!-- Request OTP -->
+            <button
+              class="primary-button"
+              type="submit"
+              [disabled]="isSendingOtp() || isVerifyingOtp()"
+            >
+
+              @if (isSendingOtp()) {
+
+                <span
+                  class="button-spinner"
+                  aria-hidden="true"
+                ></span>
+
+                <span>Sending OTP...</span>
+
+              } @else {
+
+                <span>Continue with WhatsApp OTP</span>
+                <span aria-hidden="true">→</span>
+
+              }
+
+            </button>
+
+          </form>
+        }
+
+        <!-- ================================= -->
+        <!-- OTP VERIFICATION SCREEN -->
+        <!-- ================================= -->
+
+        @if (step() === 'otp') {
+
+          <div class="form-heading">
+
+            <h3>Verify your number</h3>
+
+            <p>
+              Enter the 6-digit verification code sent to
+              <strong>+91 {{ mobileNumber.value }}</strong>.
+            </p>
+
+          </div>
+
+          <form
+            [formGroup]="otpForm"
+            (ngSubmit)="verifyOtp()"
+            novalidate
+          >
+
+            <!-- OTP input -->
+            <div class="form-field">
+
+              <label for="otp">
+                Verification code
+              </label>
+
+              <input
+                id="otp"
+                type="text"
+                formControlName="otp"
+                placeholder="Enter 6-digit OTP"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                [class.invalid]="otp.touched && otp.invalid"
+              />
+
+              @if (otp.touched && otp.invalid) {
+                <span class="field-error">
+                  Enter a valid 6-digit OTP.
+                </span>
+              }
+
+            </div>
+
+            <!-- API error -->
+            @if (serverError()) {
+              <div
+                class="form-error"
+                role="alert"
+                aria-live="polite"
+              >
+                <span class="error-icon">!</span>
+                <span>{{ serverError() }}</span>
+              </div>
+            }
+
+            <!-- Verify OTP -->
+            <button
+              class="primary-button"
+              type="submit"
+              [disabled]="isVerifyingOtp() || isSendingOtp()"
+            >
+
+              @if (isVerifyingOtp()) {
+
+                <span
+                  class="button-spinner"
+                  aria-hidden="true"
+                ></span>
+
+                <span>Verifying OTP...</span>
+
+              } @else {
+
+                <span>Verify & Continue</span>
+                <span aria-hidden="true">→</span>
+
+              }
+
+            </button>
+
+            <!-- Change number -->
+            <button
+              class="text-button"
+              type="button"
+              [disabled]="isVerifyingOtp() || isSendingOtp()"
+              (click)="backToDetails()"
+            >
+              Change mobile number
+            </button>
+
+          </form>
+        }
+
+        <!-- Security note -->
+        <div class="login-security">
+          <span aria-hidden="true">♧</span>
+          Your information is kept secure.
+        </div>
+
+      </div>
+
+    </section>
+  </div>
+}
