@@ -1,106 +1,245 @@
-Puneet Traders – FMCG Wholesale & Distribution UI
-A responsive Angular storefront UI for Puneet Traders, a wholesale and distribution business for FMCG products. The interface is built around a purple-and-yellow brand palette, a promotional banner area, product search, and category discovery.
-This README documents the UI structure and setup based on the project details currently available. API credentials, backend endpoints, and production deployment values should be added when they are finalized.
 
-UI preview
-![alt text](image-1.png)
+# Multi-Tenant FMCG Wholesale & Distribution Platform
 
-Main UI sections
-- Header: Puneet Traders branding with search, cart, and account actions.
-- Hero banner carousel: Promotional banners configured as data, with automatic circular movement, previous/next controls, and pagination dots.
-- Search bar: Product, brand, and category search field with microphone and search icons. Voice input and backend search integration are separate implementation tasks unless already connected in the application.
-- Category discovery: Four category tiles – Snacks & Munchies, Beverages & Drinks, Staples & Groceries, and Personal Care.
-- Responsive layout: Shared page container and responsive spacing for desktop, tablet, and mobile layouts.
-Technology
-- Angular (standalone components)
-- TypeScript
-- CSS
-- Angular Router
-- Angular SSR configuration is retained in the application
-Project structure
-The UI follows a feature-oriented structure with shared presentation components and centralized configuration/data:
-src/
-├── app/
-│   ├── core/
-│   │   ├── config/
-│   │   │   └── site.config.ts
-│   │   ├── models/
-│   │   │   └── banner.model.ts
-│   │   └── services/
-│   ├── features/
-│   │   └── home/
-│   │       └── data/
-│   │           └── home-banners.data.ts
-│   ├── shared/
-│   │   ├── header/
-│   │   ├── herobanner/
-│   │   └── searchbar/
-│   ├── app.html
-│   ├── app.ts
-│   └── app.css
-├── index.html
-└── styles.css
-public/
-└── assets/
-    ├── brand/
-    ├── categories/
-    ├── hero/
-    └── ui/
-The exact contents may evolve as category cards, API services, and product listing features are added.
-Getting started
-Prerequisites
-- Node.js (use a version supported by the Angular version in package.json)
+A modern, responsive Angular-based frontend for a multi-tenant FMCG wholesale and distribution management platform. The application provides a customer-facing storefront alongside administrative interfaces for category management, product inventory, authentication, and ERP integration.
+
+The platform is designed with a modular architecture, centralized configuration, reusable components, and tenant-aware API communication.
+
+## Overview
+
+The application combines an e-commerce storefront with administrative inventory management capabilities.
+
+It follows a purple-and-yellow visual identity, with a warm background, responsive layouts, promotional banners, product discovery, and dedicated administrative workflows.
+
+The frontend communicates with an ASP.NET Core Web API for authentication, category management, product inventory, and other ERP operations.
+
+## Key Features
+
+### 1. Customer Storefront
+- Responsive storefront interface.
+- Dynamic promotional hero banner carousel.
+- Automatic circular banner sliding with navigation controls and pagination.
+- Product search interface.
+- Category-based product discovery.
+- Shared header with search, cart, and account actions.
+- Responsive desktop, tablet, and mobile layouts.
+
+### 2. Authentication & Security
+- Mobile number-based OTP authentication.
+- OTP request and verification.
+- Access-token-based authentication.
+- Access tokens maintained in application memory.
+- Refresh tokens managed through secure HttpOnly cookies by the backend.
+- Automatic access-token refresh.
+- Shared refresh requests to prevent concurrent token rotation.
+- HTTP interceptor for attaching authentication tokens to protected API requests.
+- Session restoration through the refresh endpoint.
+
+### 3. Multi-Tenant Architecture
+- Tenant-aware application configuration.
+- Centralized tenant registry.
+- Tenant-specific identifiers and API configuration.
+- Tenant context resolution.
+- Support for tenant-specific branding and configuration.
+- Tenant-aware API communication.
+
+### 4. Admin & Inventory Management
+- Administrative inventory dashboard.
+- Category listing and management.
+- Create and edit categories.
+- Category image upload.
+- Category soft deletion.
+- Product-count validation before category deletion.
+- Row-version-based concurrency handling.
+- Category-wise product inventory.
+- Product search and filtering.
+- Stock availability and low-stock indicators.
+- Product status management.
+- Configurable inventory table columns.
+- Product statistics and sales visualization.
+- Product batch details.
+
+### 5. API Integration
+The frontend uses Angular HttpClient and dedicated services for backend communication.
+
+Integrated service areas include:
+- Authentication services.
+- Token refresh services.
+- Category management services.
+- Product inventory services.
+- Product management services.
+- Tenant configuration and context services.
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Angular | Frontend framework |
+| TypeScript | Application development |
+| Angular Signals | Reactive state management |
+| RxJS | Asynchronous operations |
+| Angular Router | Application navigation |
+| Angular HttpClient | REST API communication |
+| HTML5 | Application markup |
+| CSS3 | Responsive styling |
+| ASP.NET Core Web API | Backend integration |
+| SQL Server | Database |
+
+Angular SSR configuration is retained in the application.
+
+## Getting Started
+
+### Prerequisites
+- Node.js (version compatible with the Angular project)
 - npm
-Install dependencies
+- Angular CLI (if required)
+
+### Installation
+
+Clone the repository and navigate to the project directory.
+
+Install dependencies:
+
+```bash
 npm install
-Start the development server
+```
+
+### Run Development Server
+
+```bash
 npm start
-If the project does not define an npm start script, use the Angular CLI script available in package.json, commonly:
+```
+
+Alternatively, use Angular CLI:
+
+```bash
 npx ng serve
-Open the local URL printed by the Angular CLI (commonly http://localhost:4200).
-Production build
+```
+
+Open the application at:
+
+```text
+http://localhost:4200
+```
+
+### Production Build
+
+```bash
 npm run build
-Use the scripts defined in the project's package.json as the source of truth for build and SSR commands.
-Centralized design tokens
-Global design values are maintained in src/styles.css so shared components can use the same palette, spacing, typography, radii, and shadows.
+```
 
-Key brand colors:
-Token	Value	Usage
---color-primary	#8000b9	Main purple brand color
---color-primary-dark	#650091	Hover/deeper purple
---color-secondary	#ffdf45	Yellow brand accent
---color-page-bg	#fff8e8	Warm page background
+Refer to `package.json` for the available build and SSR scripts.
 
+## Configuration
 
-Asset conventions
-Place static assets under public/assets/ and reference them from the application using root-relative paths, for example:
-/assets/brand/header-branding-2x.png
-/assets/hero/homepage-hero-2x.png
-/assets/categories/snacks-munchies.png
-Keep assets grouped by purpose (brand, hero, categories, ui). Avoid duplicating the same image under multiple names. Use appropriately sized optimized images for display; retain high-resolution originals only when they are needed.
-Data and API integration approach
-- Keep banner metadata in the home feature data file rather than embedding banner paths throughout templates.
-- Keep shared business/site settings in core/config.
-- Define typed interfaces in core/models.
-- Put HTTP requests and response mapping in services.
-- When the ERP categories endpoint is connected, map its response into a stable frontend category model before rendering category cards.
-- Keep API base URLs and environment-specific settings out of UI templates.
-Development principles
-- Prefer standalone, focused components with one clear responsibility.
-- Reuse shared components rather than duplicating markup and styles.
-- Keep configuration, data, models, and presentation separate.
-- Keep templates declarative; place state transitions and interaction logic in the component or service layer.
-- Preserve the Angular SSR setup when changing application configuration.
-- Provide accessible labels for icon-only buttons and meaningful alternative text for images.
-Current scope and follow-up work
-- [x] Branded header and core visual identity
-- [x] Promotional hero/banner assets
-- [x] Product search UI shell
-- [x] Category artwork
-- [ ] Connect search to product/catalog API
-- [ ] Connect ERP category endpoint and display live category/product counts
-- [ ] Connect cart and account actions
-- [ ] Add loading, empty, and error states for API-driven content
-- [ ] Verify carousel behaviour and image loading across desktop and mobile
-UI documentation images
-All images embedded in this README are stored locally in [](docs/ui/) so the documentation remains viewable when the repository is cloned or viewed offline.
+The application uses centralized configuration to maintain shared site and API settings.
+
+Important configuration areas include:
+
+- Site configuration.
+- Tenant registry.
+- Tenant context.
+- API base URL.
+- Authentication configuration.
+- Shared design tokens.
+
+Each tenant can be configured with its own tenant identifier, display name, and API configuration.
+
+Environment-specific API URLs should be configured before deployment.
+
+## Design System
+
+The application follows a centralized design-token approach to maintain consistency across components.
+
+| Design Token | Value | Purpose |
+|---|---|---|
+| Primary | `#8000b9` | Main brand colour |
+| Primary Dark | `#650091` | Hover and darker states |
+| Secondary | `#ffdf45` | Accent and action colour |
+| Page Background | `#fff8e8` | Main page background |
+| Font | Poppins | Typography |
+
+Shared styling is maintained centrally to avoid duplicated styles and inconsistent UI behaviour.
+
+## UI Screenshots
+
+### Customer Storefront
+
+![Customer Storefront](docs/ui/storefront.png)
+
+### Promotional Hero Banner
+
+![Hero Banner](docs/ui/hero-banner.png)
+
+### OTP Authentication
+
+![OTP Login](docs/ui/otp-authentication.png)
+
+### Admin Inventory Dashboard
+
+![Inventory Dashboard](docs/ui/inventory-dashboard.png)
+
+### Category Management
+
+![Category Management](docs/ui/category-management.png)
+
+### Product Inventory
+
+![Product Inventory](docs/ui/product-inventory.png)
+
+*Add the corresponding application screenshots at these paths to display them in the GitHub README.*
+
+## Architecture & Development Principles
+
+- Follow modular and feature-oriented development.
+- Prefer standalone Angular components.
+- Maintain separation between components, services, models, and configuration.
+- Use Angular Signals for reactive component state.
+- Use RxJS for asynchronous workflows.
+- Keep API communication inside dedicated services.
+- Maintain typed API request and response models.
+- Avoid hardcoded configuration values in templates.
+- Follow reusable component design.
+- Implement loading, success, empty, and error states.
+- Maintain tenant isolation through backend-enforced authorization and tenant context.
+- Preserve Angular SSR compatibility.
+- Follow SOLID principles and maintainable coding practices.
+
+## Current Development Status
+
+- [x] Responsive customer storefront
+- [x] Branded header and navigation
+- [x] Promotional hero carousel
+- [x] Product search interface
+- [x] Category discovery interface
+- [x] OTP authentication
+- [x] Access-token management
+- [x] Automatic token refresh workflow
+- [x] Tenant configuration and context services
+- [x] Category listing and management
+- [x] Category image upload
+- [x] Category editing and deletion
+- [x] Product inventory integration
+- [x] Product batch retrieval
+- [x] Inventory search and filters
+- [x] Inventory statistics and configurable columns
+- [ ] Complete end-to-end customer storefront API integration
+- [ ] Complete cart and checkout integration
+- [ ] Final production deployment configuration
+- [ ] Add final UI screenshots
+
+## Future Enhancements
+
+- Advanced product search and filtering.
+- Complete shopping cart and checkout workflows.
+- Customer order management.
+- Expanded tenant-specific customization.
+- Enhanced reporting and analytics.
+- Production monitoring and performance optimization.
+
+---
+
+**Project:** Multi-Tenant FMCG Wholesale & Distribution Platform  
+**Frontend:** Angular  
+**Backend:** ASP.NET Core Web API  
+**Architecture:** Modular, Service-Oriented, Multi-Tenant
