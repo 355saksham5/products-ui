@@ -9,4 +9,8 @@ export const SITE_CONFIG = {
     cartLabel: 'Shopping cart',
     accountLabel: 'My account',
   },
+  api: {
+    baseUrl: 'https://localhost:44394',
+    categories: '/api/v1/Product/Category',
+  },
 } as const;

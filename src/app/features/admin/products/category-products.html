@@ -1,0 +1,862 @@
+
+<div class="category-products-page">
+  <main class="products-content">
+
+    <!-- BREADCRUMB -->
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a href="/admin/inventory">Categories</a>
+      <span>›</span>
+      <span>{{ categoryName() }}</span>
+      <span>›</span>
+      <strong>Products</strong>
+    </nav>
+
+    <!-- PAGE HEADING AND ACTIONS -->
+    <section class="page-heading-row">
+      <div class="page-heading-copy">
+        <h1>{{ categoryName() }} Products</h1>
+        <span class="product-count-badge">
+          {{ products().length }} Products
+        </span>
+      </div>
+
+      <div class="page-actions">
+        <button
+          type="button"
+          class="refresh-button"
+          (click)="loadProducts()"
+          [disabled]="isLoadingProducts() || isCreatingProduct()"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+            [class.spinning]="isLoadingProducts()"
+          >
+            <path d="M20 11a8 8 0 0 0-14.6-4.6L4 8m0-4v4h4M4 13a8 8 0 0 0 14.6 4.6L20 16m0 4v-4h-4" />
+          </svg>
+          Refresh
+        </button>
+
+        <button
+          type="button"
+          class="upload-bill-button"
+          (click)="openUploadDialog()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 15V3m-4 4 4-4 4 4M4 15v5h16v-5" />
+          </svg>
+          Upload Bill
+        </button>
+
+        <button type="button" class="category-selector" disabled>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="m12 3 9 5-9 5-9-5 9-5Zm-9 5v8l9 5 9-5V8M12 13v8" />
+          </svg>
+          <span>{{ categoryName() }}</span>
+          <span aria-hidden="true">⌄</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- NOTICES -->
+    @if (categoryError()) {
+      <div class="inventory-notice inventory-warning" role="status">
+        {{ categoryError() }}
+      </div>
+    }
+
+    @if (createProductSuccess()) {
+      <div class="inventory-notice inventory-success" role="status">
+        {{ createProductSuccess() }}
+      </div>
+    }
+
+    <!-- OVERVIEW AND STATISTICS -->
+    <section class="overview-grid" aria-label="Inventory overview">
+
+      <!-- SUMMARY CARDS -->
+      <div class="summary-grid">
+
+        <article class="summary-card total-card">
+          <span class="summary-icon" aria-hidden="true">▣</span>
+          <div>
+            <strong>{{ products().length }}</strong>
+            <span>Total Products</span>
+          </div>
+        </article>
+
+        <article class="summary-card active-card">
+          <span class="summary-icon" aria-hidden="true">✓</span>
+          <div>
+            <strong>{{ activeProductCount() }}</strong>
+            <span>Active</span>
+          </div>
+        </article>
+
+        <article class="summary-card low-stock-card">
+          <span class="summary-icon" aria-hidden="true">!</span>
+          <div>
+            <strong>{{ lowStockCount() }}</strong>
+            <span>Low Stock</span>
+          </div>
+        </article>
+
+        <article class="summary-card inactive-card">
+          <span class="summary-icon" aria-hidden="true">×</span>
+          <div>
+            <strong>{{ inactiveProductCount() }}</strong>
+            <span>Inactive</span>
+          </div>
+        </article>
+
+      </div>
+
+      <!-- PRODUCT STATISTICS -->
+      <section class="statistics-card" aria-labelledby="statisticsTitle">
+
+        <div class="statistics-chart-area">
+
+          <div class="statistics-heading">
+            <h2 id="statisticsTitle">
+              <span aria-hidden="true">▥</span>
+              Product Statistics
+            </h2>
+
+            <select
+              [value]="statisticsRange()"
+              (change)="onStatisticsRangeChange($any($event.target).value)"
+              aria-label="Statistics date range"
+            >
+              <option value="7">Last 7 Days</option>
+              <option value="30">Last 30 Days</option>
+              <option value="90">Last 90 Days</option>
+            </select>
+          </div>
+
+          <div class="chart-container">
+            <div class="chart-y-axis" aria-hidden="true">
+              <span>40</span>
+              <span>30</span>
+              <span>20</span>
+              <span>10</span>
+              <span>0</span>
+            </div>
+
+            <svg
+              class="sales-chart"
+              viewBox="0 0 660 150"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label="Sales trend chart"
+            >
+              <defs>
+                <linearGradient
+                  id="salesFill"
+                  x1="0"
+                  x2="0"
+                  y1="0"
+                  y2="1"
+                >
+                  <stop offset="0%" stop-color="#a020d5" stop-opacity=".28" />
+                  <stop offset="100%" stop-color="#a020d5" stop-opacity=".02" />
+                </linearGradient>
+              </defs>
+
+              <path
+                class="chart-grid-line"
+                d="M0 20H660M0 50H660M0 80H660M0 110H660M0 140H660"
+              />
+
+              <path class="chart-area" [attr.d]="salesAreaPath()" />
+              <path class="chart-line" [attr.d]="salesLinePath()" />
+
+              @for (point of salesChartPoints(); track point.label) {
+                <circle
+                  class="chart-point"
+                  [attr.cx]="point.x"
+                  [attr.cy]="point.y"
+                  r="3.5"
+                >
+                  <title>{{ point.label }}: {{ point.value }}</title>
+                </circle>
+              }
+            </svg>
+          </div>
+
+          <div class="chart-x-axis">
+            @for (label of chartLabels(); track label) {
+              <span>{{ label }}</span>
+            }
+          </div>
+
+        </div>
+
+        <aside class="statistics-totals">
+          <div class="statistics-total-item">
+            <span>Sales (YTD)</span>
+            <strong>{{ formatNumber(salesYtd()) }}</strong>
+            <small class="growth-indicator">
+              {{ salesGrowthLabel() }}
+            </small>
+          </div>
+
+          <div class="statistics-total-item">
+            <span>Stock Value</span>
+            <strong>{{ formatCurrency(stockValue()) }}</strong>
+          </div>
+        </aside>
+
+      </section>
+    </section>
+
+    <!-- SEARCH AND FILTERS -->
+    <section class="inventory-controls" aria-label="Product filters">
+
+      <label class="inventory-search">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="10.8" cy="10.8" r="6.8" />
+          <path d="m16 16 5 5" />
+        </svg>
+
+        <input
+          type="search"
+          placeholder="Search by product name or brand..."
+          aria-label="Search products"
+          [value]="searchTerm()"
+          (input)="onSearchChange($any($event.target).value)"
+        />
+      </label>
+
+      <select
+        [value]="statusFilter()"
+        (change)="onStatusFilterChange($any($event.target).value)"
+        aria-label="Filter by status"
+      >
+        <option value="all">Status: All</option>
+        <option value="active">Status: Active</option>
+        <option value="inactive">Status: Inactive</option>
+      </select>
+
+      <select
+        [value]="stockFilter()"
+        (change)="onStockFilterChange($any($event.target).value)"
+        aria-label="Filter by stock"
+      >
+        <option value="all">Stock: All</option>
+        <option value="low">Stock: Low</option>
+        <option value="available">Stock: Available</option>
+      </select>
+
+      <select
+        [value]="brandFilter()"
+        (change)="onBrandFilterChange($any($event.target).value)"
+        aria-label="Filter by brand"
+      >
+        <option value="all">Brand: All</option>
+      </select>
+
+      <button
+        type="button"
+        class="columns-button"
+        (click)="toggleColumnSettings()"
+      >
+        <span aria-hidden="true">▦</span>
+        Columns
+      </button>
+
+    </section>
+
+    <!-- COLUMN SETTINGS -->
+    @if (isColumnSettingsOpen()) {
+      <section class="column-settings">
+        <strong>Visible columns</strong>
+        <div class="column-options">
+          @for (column of tableColumns; track column.key) {
+            <label>
+              <input
+                type="checkbox"
+                [checked]="isColumnVisible(column.key)"
+                (change)="onColumnVisibilityChange(
+                  column.key,
+                  $any($event.target).checked
+                )"
+              />
+              {{ column.label }}
+            </label>
+          }
+        </div>
+      </section>
+    }
+
+    <!-- PRODUCT ERRORS -->
+    @if (productError()) {
+      <div class="inventory-notice inventory-error" role="alert">
+        <span>{{ productError() }}</span>
+        <button type="button" (click)="loadProducts()">
+          Retry
+        </button>
+      </div>
+    }
+
+    <!-- LOADING -->
+    @if (isLoadingProducts()) {
+      <div class="inventory-loading">
+        <span class="loading-spinner"></span>
+        <p>Loading product inventory...</p>
+      </div>
+    }
+
+    <!-- EMPTY STATE -->
+    @else if (!productError() && products().length === 0) {
+      <div class="inventory-empty">
+        <h3>No products yet</h3>
+        <p>This category doesn't have any products yet.</p>
+      </div>
+    }
+
+    <!-- FILTER EMPTY STATE -->
+    @else if (!productError() && filteredProducts().length === 0) {
+      <div class="inventory-empty compact-empty">
+        <h3>No matching products</h3>
+        <p>Try changing your search or filters.</p>
+      </div>
+    }
+
+    <!-- PRODUCT TABLE -->
+    @else if (!productError()) {
+      <div class="inventory-table-wrapper">
+        <table class="inventory-table">
+
+          <thead>
+            <tr class="table-group-header">
+              <th class="product-column" rowspan="2">Product</th>
+              <th rowspan="2">Unit</th>
+              <th rowspan="2">MRP (₹)</th>
+              <th rowspan="2">Cost (₹)</th>
+              <th rowspan="2">Stock</th>
+              <th rowspan="2">Reorder</th>
+              <th rowspan="2">Sales (YTD)</th>
+              <th class="margin-group" colspan="6">Margin %</th>
+              <th rowspan="2">Status</th>
+              <th rowspan="2">Actions</th>
+            </tr>
+
+            <tr class="margin-subheader">
+              <th>Admin</th>
+              <th>Salesman</th>
+              <th>Diamond</th>
+              <th>Gold</th>
+              <th>Silver</th>
+              <th>Customer</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (product of filteredProducts(); track product.productId) {
+              <tr>
+
+                <td class="product-column">
+                  <div class="product-cell">
+
+                    @if (product.imagePath) {
+                      <img
+                        class="product-thumbnail"
+                        [src]="getProductImageUrl(product.imagePath)"
+                        [alt]="product.name"
+                        loading="lazy"
+                      />
+                    } @else {
+                      <div class="product-thumbnail-placeholder" aria-hidden="true">
+                        ▧
+                      </div>
+                    }
+
+                    <div class="product-information">
+                      <strong>{{ product.name }}</strong>
+                      <span>{{ product.name }}</span>
+                    </div>
+
+                  </div>
+                </td>
+
+                <td>{{ product.defaultMetric }}</td>
+
+                <td>{{ formatCurrency(product.mrp) }}</td>
+
+                <td>{{ formatCurrency(product.costPrice) }}</td>
+
+                <td>
+                  <span
+                    class="stock-value"
+                    [class.low-stock-value]="isLowStock(product)"
+                  >
+                    {{ formatQuantity(
+                      product.availableQuantity,
+                      product.defaultMetric
+                    ) }}
+                  </span>
+                </td>
+
+                <td>
+                  {{ formatQuantity(
+                    product.reorderQuantity,
+                    product.defaultMetric
+                  ) }}
+                </td>
+
+                <td>{{ formatNumber(product.productSaleTillDate) }}</td>
+
+                <td>
+                  <span class="margin-chip">
+                    {{ product.margins?.marginAdmin ?? '—' }}
+                  </span>
+                </td>
+
+                <td>
+                  <span class="margin-chip">
+                    {{ product.margins?.marginSalesman ?? '—' }}
+                  </span>
+                </td>
+
+                <td>
+                  <span class="margin-chip">
+                    {{ product.margins?.marginDiamondRetailer ?? '—' }}
+                  </span>
+                </td>
+
+                <td>
+                  <span class="margin-chip">
+                    {{ product.margins?.marginGoldRetailer ?? '—' }}
+                  </span>
+                </td>
+
+                <td>
+                  <span class="margin-chip">
+                    {{ product.margins?.marginSilverRetailer ?? '—' }}
+                  </span>
+                </td>
+
+                <td>
+                  <span class="margin-chip">
+                    {{ product.margins?.marginCustomer ?? '—' }}
+                  </span>
+                </td>
+
+                <td>
+                  <span
+                    class="product-status"
+                    [class.inactive]="!product.isActive"
+                    [class.low-stock-status]="isLowStock(product)"
+                  >
+                    {{
+                      product.isActive
+                        ? (isLowStock(product) ? 'Low Stock' : 'Active')
+                        : 'Inactive'
+                    }}
+                  </span>
+                </td>
+
+                <td>
+                  <button
+                    type="button"
+                    class="row-action-button"
+                    (click)="openProductDetails(product)"
+                    [attr.aria-label]="'View batches for ' + product.name"
+                  >
+                    ⋯
+                  </button>
+                </td>
+
+              </tr>
+            }
+          </tbody>
+
+        </table>
+      </div>
+
+      <div class="table-footer">
+        Showing {{ filteredProducts().length }} of
+        {{ products().length }} products
+      </div>
+    }
+
+    <!-- ADD PRODUCT AT BOTTOM -->
+    <button
+      type="button"
+      class="add-product-panel"
+      (click)="openAddProduct()"
+    >
+      <span class="add-product-plus" aria-hidden="true">+</span>
+      <strong>Add New Product</strong>
+      <span>
+        Add a product to this category with pricing, stock and margin details.
+      </span>
+    </button>
+
+  </main>
+
+  <!-- ADD PRODUCT DIALOG -->
+  @if (isAddProductOpen()) {
+    <div
+      class="add-product-backdrop"
+      (click)="closeAddProduct()"
+    >
+      <section
+        class="add-product-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="addProductTitle"
+        (click)="$event.stopPropagation()"
+      >
+
+        <header class="add-product-dialog-header">
+          <div>
+            <p class="page-eyebrow">PRODUCT MANAGEMENT</p>
+            <h2 id="addProductTitle">Add New Product</h2>
+            <p>
+              Add a product to
+              <strong>{{ categoryName() }}</strong>.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            class="panel-close-button"
+            aria-label="Close add product dialog"
+            [disabled]="isCreatingProduct()"
+            (click)="closeAddProduct()"
+          >
+            &times;
+          </button>
+        </header>
+
+        <form
+          class="add-product-form"
+          (submit)="$event.preventDefault(); submitNewProduct()"
+        >
+
+          <div class="form-field">
+            <label for="newProductName">
+              Product Name <span>*</span>
+            </label>
+
+            <input
+              id="newProductName"
+              type="text"
+              placeholder="Enter product name"
+              maxlength="200"
+              required
+              [value]="newProductName()"
+              (input)="onNewProductNameChange($any($event.target).value)"
+            />
+
+            <small>Minimum 2 and maximum 200 characters.</small>
+          </div>
+
+          <div class="form-field">
+            <label for="defaultMetric">
+              Default Unit <span>*</span>
+            </label>
+
+            <select
+              id="defaultMetric"
+              [value]="newProductDefaultMetric()"
+              (change)="onDefaultMetricChange($any($event.target).value)"
+            >
+              @for (metric of metricOptions; track metric.value) {
+                <option [value]="metric.value">
+                  {{ metric.label }}
+                </option>
+              }
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label>Available Units</label>
+
+            <p class="field-description">
+              Select all units in which this product can be sold.
+              The default unit is automatically selected.
+            </p>
+
+            <div class="metric-options">
+              @for (metric of metricOptions; track metric.value) {
+                <label
+                  class="metric-option"
+                  [class.selected]="isMetricSelected(metric.value)"
+                >
+                  <input
+                    type="checkbox"
+                    [checked]="isMetricSelected(metric.value)"
+                    [disabled]="metric.value === newProductDefaultMetric()"
+                    (change)="onPossibleMetricChange(
+                      metric.value,
+                      $any($event.target).checked
+                    )"
+                  />
+                  <span>{{ metric.label }}</span>
+                </label>
+              }
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="reorderQuantity">Reorder Quantity</label>
+
+            <input
+              id="reorderQuantity"
+              type="number"
+              min="0"
+              step="0.001"
+              [value]="newProductReorderQuantity()"
+              (input)="onReorderQuantityChange($any($event.target).value)"
+            />
+          </div>
+
+          <label class="product-active-toggle">
+            <input
+              type="checkbox"
+              [checked]="newProductIsActive()"
+              (change)="onProductActiveChange($any($event.target).checked)"
+            />
+
+            <span>
+              <strong>Active Product</strong>
+              <small>Make this product available in the inventory.</small>
+            </span>
+          </label>
+
+          @if (createProductError()) {
+            <div class="inventory-notice inventory-error" role="alert">
+              {{ createProductError() }}
+            </div>
+          }
+
+          <footer class="add-product-dialog-footer">
+            <button
+              type="button"
+              class="cancel-product-button"
+              [disabled]="isCreatingProduct()"
+              (click)="closeAddProduct()"
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              class="save-product-button"
+              [disabled]="isCreatingProduct()"
+            >
+              @if (isCreatingProduct()) {
+                <span class="button-spinner"></span>
+                Creating...
+              } @else {
+                Create Product
+              }
+            </button>
+          </footer>
+
+        </form>
+      </section>
+    </div>
+  }
+
+  <!-- UPLOAD BILL DIALOG -->
+  @if (isUploadDialogOpen()) {
+    <div
+      class="dialog-backdrop"
+      (click)="closeUploadDialog()"
+    >
+      <section
+        class="upload-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="uploadDialogTitle"
+        (click)="$event.stopPropagation()"
+      >
+
+        <header class="dialog-heading">
+          <div>
+            <h2 id="uploadDialogTitle">Upload Bill</h2>
+            <p>Select a bill file to continue.</p>
+          </div>
+
+          <button
+            type="button"
+            class="dialog-close-button"
+            aria-label="Close dialog"
+            (click)="closeUploadDialog()"
+          >
+            &times;
+          </button>
+        </header>
+
+        <label class="upload-dropzone">
+          <input
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png"
+            (change)="onBillFileSelected($event)"
+          />
+
+          <span class="upload-icon" aria-hidden="true">↑</span>
+
+          <strong>
+            {{ selectedBillFile()?.name || 'Choose a bill file' }}
+          </strong>
+
+          <span>PDF, JPG or PNG</span>
+        </label>
+
+        <div class="dialog-actions">
+          <button
+            type="button"
+            class="cancel-button"
+            (click)="closeUploadDialog()"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            class="create-category-button"
+            [disabled]="!selectedBillFile()"
+            (click)="finishBillSelection()"
+          >
+            Done
+          </button>
+        </div>
+
+      </section>
+    </div>
+  }
+
+  <!-- PRODUCT BATCH DETAILS -->
+  @if (isBatchPanelOpen()) {
+    <div
+      class="batch-backdrop"
+      (click)="closeProductDetails()"
+    >
+      <section
+        class="batch-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="batchPanelTitle"
+        (click)="$event.stopPropagation()"
+      >
+
+        <header class="batch-panel-header">
+          <div>
+            <p class="page-eyebrow">PRODUCT DETAILS</p>
+            <h2 id="batchPanelTitle">
+              {{ selectedProduct()?.name }}
+            </h2>
+            <p>Batch-wise inventory and pricing information.</p>
+          </div>
+
+          <button
+            type="button"
+            class="panel-close-button"
+            aria-label="Close batch details"
+            (click)="closeProductDetails()"
+          >
+            &times;
+          </button>
+        </header>
+
+        @if (selectedProduct(); as product) {
+          <div class="selected-product-summary">
+
+            <div>
+              <span>Available Stock</span>
+              <strong>
+                {{ formatQuantity(
+                  product.availableQuantity,
+                  product.defaultMetric
+                ) }}
+              </strong>
+            </div>
+
+            <div>
+              <span>MRP (Oldest Batch)</span>
+              <strong>{{ formatCurrency(product.mrp) }}</strong>
+            </div>
+
+            <div>
+              <span>Cost (Oldest Batch)</span>
+              <strong>{{ formatCurrency(product.costPrice) }}</strong>
+            </div>
+
+          </div>
+        }
+
+        @if (batchError()) {
+          <div class="inventory-notice inventory-error" role="alert">
+            {{ batchError() }}
+          </div>
+        }
+
+        @if (isLoadingBatches()) {
+          <div class="inventory-loading">
+            <span class="loading-spinner"></span>
+            <p>Loading batch details...</p>
+          </div>
+        }
+
+        @else if (!batchError() && batches().length === 0) {
+          <div class="inventory-empty compact-empty">
+            <h3>No batches found</h3>
+            <p>No batch records are available for this product.</p>
+          </div>
+        }
+
+        @else if (!batchError()) {
+          <div class="batch-table-wrapper">
+            <table class="batch-table">
+              <thead>
+                <tr>
+                  <th>Purchase Date</th>
+                  <th>Expiry Date</th>
+                  <th>Weight</th>
+                  <th>MRP</th>
+                  <th>Cost Price</th>
+                  <th>Available Quantity</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                @for (batch of batches(); track batch.batchId) {
+                  <tr>
+                    <td>{{ formatDate(batch.purchaseDate) }}</td>
+                    <td>{{ formatDate(batch.expiryDate) }}</td>
+                    <td>{{ batch.weight }}</td>
+                    <td>{{ formatCurrency(batch.mrp) }}</td>
+                    <td>{{ formatCurrency(batch.costPrice) }}</td>
+                    <td>
+                      {{ formatQuantity(
+                        batch.availableQuantity,
+                        selectedProduct()?.defaultMetric ?? ''
+                      ) }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        <footer class="batch-panel-footer">
+          <button
+            type="button"
+            class="panel-done-button"
+            (click)="closeProductDetails()"
+          >
+            Close Details
+          </button>
+        </footer>
+
+      </section>
+    </div>
+  }
+
+</div>
