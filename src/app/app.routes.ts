@@ -14,6 +14,20 @@ export const routes: Routes = [
       ),
   },
   {
+  path: 'admin/users',
+  loadComponent: () =>
+    import('./features/admin/users/users').then(
+      (m) => m.UsersComponent
+    ),
+},
+{
+  path: 'admin/billing',
+  loadComponent: () =>
+    import('./features/admin/billing/billing').then(
+      (m) => m.BillingComponent
+    ),
+},
+  {
     path: 'admin/inventory',
     loadComponent: () =>
       import('./features/admin/inventory/inventory').then(

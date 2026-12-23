@@ -1,4 +1,3 @@
-
 import {
   Component,
   OnInit,
@@ -8,7 +7,11 @@ import {
 } from '@angular/core';
 
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import {
+  Router,
+  RouterLink,
+  RouterLinkActive,
+} from '@angular/router';
 
 import {
   finalize,
@@ -26,6 +29,7 @@ import { SITE_CONFIG } from '../../../core/config/site.config';
 @Component({
   selector: 'app-admin-inventory',
   standalone: true,
+  imports: [RouterLink, RouterLinkActive],
   templateUrl: './inventory.html',
   styleUrl: './inventory.css',
 })

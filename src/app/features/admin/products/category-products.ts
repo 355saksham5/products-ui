@@ -1,6 +1,6 @@
-
 import {
   Component,
+  HostListener,
   OnInit,
   OnDestroy,
   computed,
@@ -25,7 +25,9 @@ import {
 
 import {
   CreateProductRequest,
+  DeleteProductRequest,
   ProductService,
+  UpdateProductInventoryRequest,
 } from '../../../core/services/product.service';
 
 import { SITE_CONFIG } from '../../../core/config/site.config';
@@ -62,6 +64,32 @@ interface SalesChartPoint {
   y: number;
 }
 
+interface EditableProductBatch {
+  batchId: string | null;
+  expiryDate: string | null;
+  purchaseDate: string;
+  weight: number;
+  mrp: number;
+  costPrice: number;
+  availableQuantity: number;
+  rowVersion: string | null;
+  stockRowVersion: string | null;
+}
+
+type EditableMarginKey =
+  | 'marginAdmin'
+  | 'marginSalesman'
+  | 'marginDiamondRetailer'
+  | 'marginGoldRetailer'
+  | 'marginSilverRetailer'
+  | 'marginCustomer';
+
+type EditableBatchNumericKey =
+  | 'weight'
+  | 'mrp'
+  | 'costPrice'
+  | 'availableQuantity';
+
 @Component({
   selector: 'app-category-products',
   standalone: true,
@@ -96,11 +124,18 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
   protected readonly productError = signal('');
 
   // --------------------------------------------------
+  // PRODUCT ROW ACTION MENU
+  // --------------------------------------------------
+
+  protected readonly openActionMenuProductId = signal<string | null>(null);
+  protected readonly actionMenuPosition = signal({ top: 0, left: 0 });
+
+  // --------------------------------------------------
   // SEARCH AND FILTERS
   // --------------------------------------------------
 
   protected readonly searchTerm = signal('');
-  protected readonly statusFilter = signal<ProductStatusFilter>('all');
+  protected readonly statusFilter = signal<ProductStatusFilter>('active');
   protected readonly stockFilter = signal<StockFilter>('all');
   protected readonly brandFilter = signal('all');
 
@@ -311,6 +346,39 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
     { label: 'Laddi', value: 'laddi' },
     { label: 'Hanger', value: 'hanger' },
   ];
+
+  // --------------------------------------------------
+  // EDIT PRODUCT / INVENTORY
+  // --------------------------------------------------
+
+  protected readonly isEditProductOpen = signal(false);
+  protected readonly isLoadingEditBatches = signal(false);
+  protected readonly isSavingProduct = signal(false);
+  protected readonly editProductError = signal('');
+  protected readonly editProductSuccess = signal('');
+  protected readonly editProduct = signal<ProductInventory | null>(null);
+  protected readonly editProductName = signal('');
+  protected readonly editDefaultMetric = signal('pcs');
+  protected readonly editPossibleMetrics = signal<string[]>([]);
+  protected readonly editReorderQuantity = signal('0');
+  protected readonly editProductIsActive = signal(true);
+  protected readonly editMargins = signal({
+    marginAdmin: null as number | null,
+    marginSalesman: null as number | null,
+    marginDiamondRetailer: null as number | null,
+    marginGoldRetailer: null as number | null,
+    marginSilverRetailer: null as number | null,
+    marginCustomer: null as number | null,
+  });
+  protected readonly editBatches = signal<EditableProductBatch[]>([]);
+
+  // --------------------------------------------------
+  // DELETE PRODUCT
+  // --------------------------------------------------
+
+  protected readonly productPendingDelete = signal<ProductInventory | null>(null);
+  protected readonly isDeletingProduct = signal(false);
+  protected readonly deleteProductError = signal('');
 
   // --------------------------------------------------
   // UPLOAD BILL
@@ -715,10 +783,361 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
   }
 
   // --------------------------------------------------
+  // PRODUCT ROW ACTION MENU
+  // --------------------------------------------------
+
+  protected toggleProductActionMenu(productId: string, event: MouseEvent): void {
+    event.stopPropagation();
+
+    if (this.openActionMenuProductId() === productId) {
+      this.closeProductActionMenu();
+      return;
+    }
+
+    const trigger = event.currentTarget as HTMLElement | null;
+    if (!trigger) return;
+
+    const rect = trigger.getBoundingClientRect();
+    const menuWidth = 184;
+    const menuHeight = 142;
+    const edgeGap = 10;
+    const left = Math.max(
+      edgeGap,
+      Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - edgeGap)
+    );
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow >= menuHeight + 12
+      ? rect.bottom + 6
+      : Math.max(edgeGap, rect.top - menuHeight - 6);
+
+    this.actionMenuPosition.set({ top, left });
+    this.openActionMenuProductId.set(productId);
+  }
+
+  protected closeProductActionMenu(): void {
+    this.openActionMenuProductId.set(null);
+  }
+
+  @HostListener('document:click')
+  protected onDocumentClick(): void {
+    this.closeProductActionMenu();
+  }
+
+  @HostListener('window:keydown.escape')
+  protected onEscapeKey(): void {
+    this.closeProductActionMenu();
+  }
+
+  @HostListener('window:resize')
+  @HostListener('window:scroll')
+  protected onViewportChange(): void {
+    this.closeProductActionMenu();
+  }
+
+  // --------------------------------------------------
+  // EDIT PRODUCT / INVENTORY ACTIONS
+  // --------------------------------------------------
+
+  protected openEditProduct(product: ProductInventory): void {
+    this.closeProductActionMenu();
+    if (!product?.productId) {
+      return;
+    }
+
+    this.editProduct.set(product);
+    this.editProductName.set(product.name);
+    this.editDefaultMetric.set(product.defaultMetric);
+    this.editPossibleMetrics.set([
+      ...new Set([product.defaultMetric, ...(product.possibleMetrics ?? [])]),
+    ]);
+    this.editReorderQuantity.set(String(product.reorderQuantity ?? 0));
+    this.editProductIsActive.set(product.isActive);
+    this.editMargins.set({
+      marginAdmin: product.margins?.marginAdmin ?? null,
+      marginSalesman: product.margins?.marginSalesman ?? null,
+      marginDiamondRetailer: product.margins?.marginDiamondRetailer ?? null,
+      marginGoldRetailer: product.margins?.marginGoldRetailer ?? null,
+      marginSilverRetailer: product.margins?.marginSilverRetailer ?? null,
+      marginCustomer: product.margins?.marginCustomer ?? null,
+    });
+    this.editBatches.set([]);
+    this.editProductError.set('');
+    this.isEditProductOpen.set(true);
+    this.isLoadingEditBatches.set(true);
+
+    this.inventoryService
+      .getProductBatches(product.productId)
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => this.isLoadingEditBatches.set(false))
+      )
+      .subscribe({
+        next: (response) => {
+          this.editBatches.set((response ?? []).map((batch) => ({
+            batchId: batch.batchId,
+            expiryDate: batch.expiryDate ? batch.expiryDate.slice(0, 10) : null,
+            purchaseDate: batch.purchaseDate ? batch.purchaseDate.slice(0, 10) : '',
+            weight: Number(batch.weight ?? 0),
+            mrp: Number(batch.mrp ?? 0),
+            costPrice: Number(batch.costPrice ?? 0),
+            availableQuantity: Number(batch.availableQuantity ?? 0),
+            rowVersion: batch.rowVersion,
+            stockRowVersion: batch.stockRowVersion,
+          })));
+        },
+        error: (error: unknown) => {
+          console.error('Failed to load batches for editing:', error);
+          this.editProductError.set(
+            this.getErrorMessage(error, 'Unable to load product batches.')
+          );
+        },
+      });
+  }
+
+  protected closeEditProduct(): void {
+    if (this.isSavingProduct()) {
+      return;
+    }
+
+    this.isEditProductOpen.set(false);
+    this.editProduct.set(null);
+    this.editBatches.set([]);
+    this.editProductError.set('');
+  }
+
+  protected onEditProductNameChange(value: string): void {
+    this.editProductName.set(value);
+  }
+
+  protected onEditDefaultMetricChange(value: string): void {
+    this.editDefaultMetric.set(value);
+    this.editPossibleMetrics.update((current) =>
+      current.includes(value) ? current : [...current, value]
+    );
+  }
+
+  protected onEditPossibleMetricChange(metric: string, checked: boolean): void {
+    if (checked) {
+      this.editPossibleMetrics.update((current) =>
+        current.includes(metric) ? current : [...current, metric]
+      );
+      return;
+    }
+
+    if (metric === this.editDefaultMetric()) {
+      return;
+    }
+
+    this.editPossibleMetrics.update((current) =>
+      current.filter((item) => item !== metric)
+    );
+  }
+
+  protected isEditMetricSelected(metric: string): boolean {
+    return this.editPossibleMetrics().includes(metric);
+  }
+
+  protected onEditReorderQuantityChange(value: string): void {
+    this.editReorderQuantity.set(value);
+  }
+
+  protected onEditProductActiveChange(value: boolean): void {
+    this.editProductIsActive.set(value);
+  }
+
+  protected onEditMarginChange(key: EditableMarginKey, value: string): void {
+    const parsed = value.trim() === '' ? null : Number(value);
+    this.editMargins.update((current) => ({
+      ...current,
+      [key]: parsed === null || Number.isFinite(parsed) ? parsed : null,
+    }));
+  }
+
+  protected onEditBatchDateChange(
+    index: number,
+    key: 'purchaseDate' | 'expiryDate',
+    value: string
+  ): void {
+    this.editBatches.update((current) =>
+      current.map((batch, batchIndex) =>
+        batchIndex === index ? { ...batch, [key]: value || null } : batch
+      )
+    );
+  }
+
+  protected onEditBatchNumberChange(
+    index: number,
+    key: EditableBatchNumericKey,
+    value: string
+  ): void {
+    const parsed = value.trim() === '' ? 0 : Number(value);
+    this.editBatches.update((current) =>
+      current.map((batch, batchIndex) =>
+        batchIndex === index
+          ? { ...batch, [key]: Number.isFinite(parsed) ? parsed : 0 }
+          : batch
+      )
+    );
+  }
+
+  protected addEditBatch(): void {
+    const today = new Date().toISOString().slice(0, 10);
+    this.editBatches.update((current) => [
+      ...current,
+      {
+        batchId: null,
+        expiryDate: null,
+        purchaseDate: today,
+        weight: 0,
+        mrp: 0,
+        costPrice: 0,
+        availableQuantity: 0,
+        rowVersion: null,
+        stockRowVersion: null,
+      },
+    ]);
+  }
+
+  protected saveProductInventory(): void {
+    const product = this.editProduct();
+    if (!product || this.isSavingProduct() || this.isLoadingEditBatches()) {
+      return;
+    }
+
+    const name = this.editProductName().trim();
+    const reorderQuantity = Number(this.editReorderQuantity());
+    const metrics = [...new Set([
+      this.editDefaultMetric(),
+      ...this.editPossibleMetrics(),
+    ])];
+
+    if (name.length < 2 || name.length > 200) {
+      this.editProductError.set('Product name must contain between 2 and 200 characters.');
+      return;
+    }
+
+    if (!Number.isFinite(reorderQuantity) || reorderQuantity < 0) {
+      this.editProductError.set('Enter a valid non-negative reorder quantity.');
+      return;
+    }
+
+    if (!metrics.length) {
+      this.editProductError.set('Select at least one product unit.');
+      return;
+    }
+
+    const batches = this.editBatches();
+    for (let index = 0; index < batches.length; index++) {
+      const batch = batches[index];
+      if (!batch.purchaseDate || batch.weight < 0 || batch.mrp < 0 ||
+          batch.costPrice < 0 || batch.availableQuantity < 0) {
+        this.editProductError.set(`Please check the details in batch ${index + 1}.`);
+        return;
+      }
+    }
+
+    const request: UpdateProductInventoryRequest = {
+      product: {
+        name,
+        defaultMetric: this.editDefaultMetric(),
+        possibleMetrics: metrics,
+        imagePath: product.imagePath,
+        reorderQuantity,
+        isActive: this.editProductIsActive(),
+        rowVersion: product.rowVersion,
+      },
+      margins: {
+        ...this.editMargins(),
+        rowVersion: product.margins?.rowVersion ?? null,
+      },
+      batches: batches.map((batch) => ({ ...batch })),
+    };
+
+    this.editProductError.set('');
+    this.isSavingProduct.set(true);
+
+    this.productService
+      .updateProductInventory(product.productId, request)
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => this.isSavingProduct.set(false))
+      )
+      .subscribe({
+        next: () => {
+          // The save is successful, so release the saving guard before closing.
+          this.isSavingProduct.set(false);
+          this.closeEditProduct();
+          this.loadProducts();
+          if (this.selectedProduct()?.productId === product.productId) {
+            this.closeProductDetails();
+          }
+        },
+        error: (error: unknown) => {
+          console.error('Failed to update product inventory:', error);
+          this.editProductError.set(
+            this.getErrorMessage(error, 'Unable to update product. Refresh and try again.')
+          );
+        },
+      });
+  }
+
+  // --------------------------------------------------
+  // DELETE PRODUCT ACTIONS
+  // --------------------------------------------------
+
+  protected openDeleteProduct(product: ProductInventory): void {
+    this.closeProductActionMenu();
+    this.deleteProductError.set('');
+    this.productPendingDelete.set(product);
+  }
+
+  protected cancelDeleteProduct(): void {
+    if (this.isDeletingProduct()) {
+      return;
+    }
+    this.productPendingDelete.set(null);
+    this.deleteProductError.set('');
+  }
+
+  protected confirmDeleteProduct(): void {
+    const product = this.productPendingDelete();
+    if (!product || this.isDeletingProduct()) {
+      return;
+    }
+
+    const request: DeleteProductRequest = { rowVersion: product.rowVersion };
+    this.deleteProductError.set('');
+    this.isDeletingProduct.set(true);
+
+    this.productService
+      .deleteProduct(product.productId, request)
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => this.isDeletingProduct.set(false))
+      )
+      .subscribe({
+        next: () => {
+          this.productPendingDelete.set(null);
+          if (this.selectedProduct()?.productId === product.productId) {
+            this.closeProductDetails();
+          }
+          this.loadProducts();
+        },
+        error: (error: unknown) => {
+          console.error('Failed to delete product:', error);
+          this.deleteProductError.set(
+            this.getErrorMessage(error, 'Unable to delete product. Refresh and try again.')
+          );
+        },
+      });
+  }
+
+  // --------------------------------------------------
   // PRODUCT BATCH DETAILS
   // --------------------------------------------------
 
   protected openProductDetails(product: ProductInventory): void {
+    this.closeProductActionMenu();
     if (!product?.productId) {
       return;
     }
