@@ -23,6 +23,7 @@ import {
   BillImportNewProduct,
   BillImportPreview,
   ConfirmBillImportRequest,
+  ProductUnitConversion,
 } from '../../../core/models/bill-import.models';
 
 type PreviewTab = 'all' | 'existing' | 'new';
@@ -481,7 +482,10 @@ export class SupplierBillOnboardingComponent
       ...batch,
       invoiceProductName: line.productName,
       invoiceQuantity: line.quantity,
-      afterStockQuantity: batch.beforeStockQuantity + line.quantity,
+      invoiceMetric: line.unit,
+      // Stock impact is calculated by the backend using the product's saved conversion graph.
+      // Never add an invoice-unit quantity directly to default-unit stock in the browser.
+      afterStockQuantity: batch.afterStockQuantity,
       invoicePurchaseDate: line.purchaseDate,
       invoiceExpiryDate: line.expiryDate,
       invoiceWeight: line.weight,
@@ -498,6 +502,7 @@ export class SupplierBillOnboardingComponent
       ...product,
       extractedProductName: line.productName,
       initialQuantity: line.quantity,
+      initialMetric: line.unit ?? product.initialMetric,
       purchaseDate: line.purchaseDate,
       expiryDate: line.expiryDate,
       weight: line.weight,
@@ -546,6 +551,82 @@ export class SupplierBillOnboardingComponent
       .filter((metric) => metric.length > 0);
 
     this.updateNewProductField(itemId, 'possibleMetrics', possibleMetrics);
+  }
+
+  protected addUnitConversion(itemId: string): void {
+    const product = this.preview()?.newProducts.find(
+      (item) => item.itemId === itemId
+    );
+
+    if (!product) {
+      return;
+    }
+
+    const conversions: ProductUnitConversion[] = [
+      ...(product.unitConversions ?? []),
+      {
+        fromMetric: '',
+        toMetric: product.defaultMetric?.trim() ?? '',
+        conversionRate: 0,
+      },
+    ];
+
+    this.updateNewProductField(itemId, 'unitConversions', conversions);
+  }
+
+  protected removeUnitConversion(itemId: string, index: number): void {
+    const product = this.preview()?.newProducts.find(
+      (item) => item.itemId === itemId
+    );
+
+    if (!product) {
+      return;
+    }
+
+    const conversions = (product.unitConversions ?? []).filter(
+      (_, conversionIndex) => conversionIndex !== index
+    );
+
+    this.updateNewProductField(itemId, 'unitConversions', conversions);
+  }
+
+  protected updateUnitConversion(
+    itemId: string,
+    index: number,
+    field: keyof ProductUnitConversion,
+    rawValue: string
+  ): void {
+    const product = this.preview()?.newProducts.find(
+      (item) => item.itemId === itemId
+    );
+
+    if (!product) {
+      return;
+    }
+
+    const conversions = [...(product.unitConversions ?? [])];
+    const current = conversions[index];
+
+    if (!current) {
+      return;
+    }
+
+    let value: string | number = rawValue.trim();
+
+    if (field === 'conversionRate') {
+      const parsed = Number(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        return;
+      }
+      value = parsed;
+    }
+
+    conversions[index] = {
+      ...current,
+      [field]: value,
+    } as ProductUnitConversion;
+
+    this.updateNewProductField(itemId, 'unitConversions', conversions);
   }
 
   protected updateNewProductField<K extends keyof BillImportNewProduct>(
@@ -598,6 +679,10 @@ export class SupplierBillOnboardingComponent
           return `Enter a valid quantity for invoice line ${batch.invoiceLineNumber}.`;
         }
 
+        if (!batch.invoiceMetric?.trim()) {
+          return `Specify the invoice unit for line ${batch.invoiceLineNumber}.`;
+        }
+
           if (batch.invoiceMrp == null || batch.invoiceMrp <= 0) {
           return `Enter a valid MRP for invoice line ${batch.invoiceLineNumber}.`;
         }
@@ -627,6 +712,10 @@ export class SupplierBillOnboardingComponent
           return `Enter a valid quantity for "${product.extractedProductName}".`;
         }
 
+        if (!product.initialMetric?.trim()) {
+          return `Specify the invoice unit for "${product.extractedProductName}".`;
+        }
+
         if (product.mrp == null || !Number.isFinite(product.mrp) || product.mrp <= 0) {
           return `Enter a valid MRP for "${product.extractedProductName}".`;
         }
@@ -651,8 +740,52 @@ export class SupplierBillOnboardingComponent
         return `Select a default metric for "${product.productName}".`;
       }
 
+      const defaultMetric = product.defaultMetric.trim().toLowerCase();
+      const configuredMetrics = new Set(
+        (product.possibleMetrics ?? []).map((metric) => metric.trim().toLowerCase())
+      );
+      configuredMetrics.add(defaultMetric);
+
+      const conversionRows = product.unitConversions ?? [];
+      for (const conversion of conversionRows) {
+        if (!conversion.fromMetric.trim() || !conversion.toMetric.trim()) {
+          return `Complete both units for every conversion of "${product.productName}".`;
+        }
+
+        if (!Number.isFinite(conversion.conversionRate) || conversion.conversionRate <= 0) {
+          return `Enter a conversion rate greater than zero for "${product.productName}".`;
+        }
+
+        if (conversion.toMetric.trim().toLowerCase() !== defaultMetric) {
+          return `Every additional unit must convert directly to the default metric "${product.defaultMetric}" for "${product.productName}".`;
+        }
+      }
+
+      const conversionSources = new Set(
+        conversionRows.map((conversion) => conversion.fromMetric.trim().toLowerCase())
+      );
+      const invoiceMetric = product.initialMetric.trim().toLowerCase();
+
+      if (invoiceMetric !== defaultMetric && !conversionSources.has(invoiceMetric)) {
+        return `Add a conversion from invoice unit "${product.initialMetric}" to "${product.defaultMetric}" for "${product.productName}".`;
+      }
+
+      for (const metric of configuredMetrics) {
+        if (metric === defaultMetric) {
+          continue;
+        }
+
+        if (!conversionSources.has(metric)) {
+          return `Add a conversion starting from "${metric}" for "${product.productName}".`;
+        }
+      }
+
       if (!Number.isFinite(product.initialQuantity) || product.initialQuantity <= 0) {
         return `Enter a valid quantity for "${product.productName}".`;
+      }
+
+      if (!product.initialMetric?.trim()) {
+        return `Specify the invoice unit for "${product.productName}".`;
       }
 
       if (product.mrp == null || !Number.isFinite(product.mrp) || product.mrp <= 0) {
@@ -710,6 +843,7 @@ export class SupplierBillOnboardingComponent
           existingBatchId: null,
 
           invoiceQuantity: batch.invoiceQuantity,
+          invoiceMetric: batch.invoiceMetric || '',
           purchaseDate: batch.invoicePurchaseDate,
           expiryDate: batch.invoiceExpiryDate,
           weight: batch.invoiceWeight,
@@ -743,6 +877,8 @@ export class SupplierBillOnboardingComponent
           isActive: product.isActive,
 
           initialQuantity: product.initialQuantity,
+          initialMetric: product.initialMetric || product.defaultMetric,
+          unitConversions: product.unitConversions ?? [],
           purchaseDate: product.purchaseDate ?? null,
           expiryDate: product.expiryDate,
           weight: product.weight,

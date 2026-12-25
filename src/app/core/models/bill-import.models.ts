@@ -64,6 +64,7 @@ export interface BillImportExistingBatch {
 
   beforeStockQuantity: number;
   invoiceQuantity: number;
+  invoiceMetric: string | null;
   afterStockQuantity: number;
 
   beforePurchaseDate: string | null;
@@ -98,6 +99,12 @@ export interface BillImportExistingBatch {
   validationMessages: BillImportValidationMessage[];
 }
 
+export interface ProductUnitConversion {
+  fromMetric: string;
+  toMetric: string;
+  conversionRate: number;
+}
+
 export interface BillImportNewProduct {
   itemId: string;
   invoiceLineNumber: number;
@@ -105,6 +112,7 @@ export interface BillImportNewProduct {
   productName: string;
   defaultMetric: string;
   possibleMetrics: string[];
+  unitConversions: ProductUnitConversion[];
   categoryName: string | null;
   categoryConfidence: number | null;
   categoryEvidence: string | null;
@@ -120,6 +128,7 @@ export interface BillImportNewProduct {
   matchAlternatives: BillImportProductMatchAlternative[];
 
   initialQuantity: number;
+  initialMetric: string;
   weight: number | null;
   weightUnit: string | null;
   packQuantity: number | null;
@@ -193,6 +202,7 @@ export interface ConfirmBatchImport {
   itemId: string;
   existingBatchId: string | null;
   invoiceQuantity: number;
+  invoiceMetric: string;
   purchaseDate: string | null;
   expiryDate: string | null;
   weight: number | null;
@@ -209,10 +219,12 @@ export interface ConfirmNewProductImport {
   productName: string;
   defaultMetric: string;
   possibleMetrics: string[];
+  unitConversions: ProductUnitConversion[];
   categoryId: string;
   reorderQuantity: number;
   isActive: boolean;
   initialQuantity: number;
+  initialMetric: string;
   purchaseDate: string | null;
   expiryDate: string | null;
   weight: number | null;

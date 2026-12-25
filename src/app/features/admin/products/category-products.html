@@ -629,6 +629,83 @@
             </div>
           </div>
 
+          <section class="edit-form-section metric-conversion-section" aria-labelledby="newProductConversionsTitle">
+            <div class="edit-section-heading">
+              <div>
+                <h3 id="newProductConversionsTitle">Unit Conversions</h3>
+                <p>Define product-specific relationships. For example, 1 Petti = 24 Pieces.</p>
+              </div>
+              <button
+                type="button"
+                class="columns-button"
+                (click)="addNewProductConversion()"
+              >
+                + Add Conversion
+              </button>
+            </div>
+
+            @if (newProductUnitConversions().length === 0) {
+              <div class="inventory-empty compact-empty">
+                <p>No unit conversions added. The default unit will continue to work as before.</p>
+              </div>
+            }
+
+            @for (conversion of newProductUnitConversions(); track $index; let i = $index) {
+              <div class="conversion-row">
+                <div class="form-field">
+                  <label [for]="'newConversionFrom' + i">From Unit</label>
+                  <select
+                    [id]="'newConversionFrom' + i"
+                    [value]="conversion.fromMetric"
+                    (change)="onNewProductConversionChange(i, 'fromMetric', $any($event.target).value)"
+                  >
+                    @for (metric of metricOptions; track metric.value) {
+                      <option [value]="metric.value">{{ metric.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label [for]="'newConversionRate' + i">Quantity</label>
+                  <input
+                    [id]="'newConversionRate' + i"
+                    type="number"
+                    min="0.000001"
+                    step="any"
+                    [value]="conversion.conversionRate"
+                    (input)="onNewProductConversionChange(i, 'conversionRate', $any($event.target).value)"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label [for]="'newConversionTo' + i">To Unit</label>
+                  <select
+                    [id]="'newConversionTo' + i"
+                    [value]="conversion.toMetric"
+                    (change)="onNewProductConversionChange(i, 'toMetric', $any($event.target).value)"
+                  >
+                    @for (metric of metricOptions; track metric.value) {
+                      <option [value]="metric.value">{{ metric.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  class="panel-close-button conversion-remove-button"
+                  [attr.aria-label]="'Remove conversion ' + (i + 1)"
+                  (click)="removeNewProductConversion(i)"
+                >
+                  &times;
+                </button>
+
+                <p class="conversion-equation">
+                  1 {{ conversion.fromMetric }} = {{ conversion.conversionRate }} {{ conversion.toMetric }}
+                </p>
+              </div>
+            }
+          </section>
+
           <div class="form-field">
             <label for="reorderQuantity">Reorder Quantity</label>
 
@@ -764,6 +841,92 @@
               }
             </div>
           </div>
+
+          <section class="edit-form-section metric-conversion-section" aria-labelledby="editProductConversionsTitle">
+            <div class="edit-section-heading">
+              <div>
+                <h3 id="editProductConversionsTitle">Unit Conversions</h3>
+                <p>Manage product-specific relationships. For example, 1 Petti = 24 Pieces.</p>
+              </div>
+              <button
+                type="button"
+                class="columns-button"
+                (click)="addEditProductConversion()"
+                [disabled]="isLoadingEditBatches() || isSavingProduct()"
+              >
+                + Add Conversion
+              </button>
+            </div>
+
+            @if (isLoadingEditBatches()) {
+              <div class="inventory-empty compact-empty">
+                <p>Loading saved unit conversions...</p>
+              </div>
+            } @else if (editProductUnitConversions().length === 0) {
+              <div class="inventory-empty compact-empty">
+                <p>No unit conversions configured. The default unit will continue to work as before.</p>
+              </div>
+            }
+
+            @for (conversion of editProductUnitConversions(); track $index; let i = $index) {
+              <div class="conversion-row">
+                <div class="form-field">
+                  <label [for]="'editConversionFrom' + i">From Unit</label>
+                  <select
+                    [id]="'editConversionFrom' + i"
+                    [value]="conversion.fromMetric"
+                    (change)="onEditProductConversionChange(i, 'fromMetric', $any($event.target).value)"
+                    [disabled]="isLoadingEditBatches() || isSavingProduct()"
+                  >
+                    @for (metric of metricOptions; track metric.value) {
+                      <option [value]="metric.value">{{ metric.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label [for]="'editConversionRate' + i">Quantity</label>
+                  <input
+                    [id]="'editConversionRate' + i"
+                    type="number"
+                    min="0.000001"
+                    step="any"
+                    [value]="conversion.conversionRate"
+                    (input)="onEditProductConversionChange(i, 'conversionRate', $any($event.target).value)"
+                    [disabled]="isLoadingEditBatches() || isSavingProduct()"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label [for]="'editConversionTo' + i">To Unit</label>
+                  <select
+                    [id]="'editConversionTo' + i"
+                    [value]="conversion.toMetric"
+                    (change)="onEditProductConversionChange(i, 'toMetric', $any($event.target).value)"
+                    [disabled]="isLoadingEditBatches() || isSavingProduct()"
+                  >
+                    @for (metric of metricOptions; track metric.value) {
+                      <option [value]="metric.value">{{ metric.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  class="panel-close-button conversion-remove-button"
+                  [attr.aria-label]="'Remove conversion ' + (i + 1)"
+                  [disabled]="isSavingProduct()"
+                  (click)="removeEditProductConversion(i)"
+                >
+                  &times;
+                </button>
+
+                <p class="conversion-equation">
+                  1 {{ conversion.fromMetric }} = {{ conversion.conversionRate }} {{ conversion.toMetric }}
+                </p>
+              </div>
+            }
+          </section>
 
           <div class="form-field">
             <label for="editReorderQuantity">Reorder Quantity</label>

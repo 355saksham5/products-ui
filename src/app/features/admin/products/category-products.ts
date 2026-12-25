@@ -10,7 +10,7 @@ import {
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, finalize, takeUntil } from 'rxjs';
+import { Subject, finalize, forkJoin, takeUntil } from 'rxjs';
 
 import {
   Category,
@@ -27,6 +27,7 @@ import {
   CreateProductRequest,
   DeleteProductRequest,
   ProductService,
+  ProductUnitConversion,
   UpdateProductInventoryRequest,
 } from '../../../core/services/product.service';
 
@@ -331,6 +332,7 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
   protected readonly newProductName = signal('');
   protected readonly newProductDefaultMetric = signal('pcs');
   protected readonly newProductPossibleMetrics = signal<string[]>(['pcs']);
+  protected readonly newProductUnitConversions = signal<ProductUnitConversion[]>([]);
   protected readonly newProductReorderQuantity = signal('0');
   protected readonly newProductIsActive = signal(true);
 
@@ -360,6 +362,7 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
   protected readonly editProductName = signal('');
   protected readonly editDefaultMetric = signal('pcs');
   protected readonly editPossibleMetrics = signal<string[]>([]);
+  protected readonly editProductUnitConversions = signal<ProductUnitConversion[]>([]);
   protected readonly editReorderQuantity = signal('0');
   protected readonly editProductIsActive = signal(true);
   protected readonly editMargins = signal({
@@ -637,6 +640,62 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
     return this.newProductPossibleMetrics().includes(metric);
   }
 
+  protected addNewProductConversion(): void {
+    const defaultMetric = this.newProductDefaultMetric();
+    const availableMetric = this.metricOptions.find(
+      (metric) => metric.value !== defaultMetric &&
+        !this.newProductPossibleMetrics().includes(metric.value)
+    )?.value;
+
+    if (!availableMetric) {
+      this.createProductError.set('Select another available unit before adding a conversion.');
+      return;
+    }
+
+    this.newProductPossibleMetrics.update((current) => [...current, availableMetric]);
+    this.newProductUnitConversions.update((current) => [
+      ...current,
+      {
+        fromMetric: availableMetric,
+        toMetric: defaultMetric,
+        conversionRate: 1,
+      },
+    ]);
+    this.createProductError.set('');
+  }
+
+  protected onNewProductConversionChange(
+    index: number,
+    key: keyof ProductUnitConversion,
+    value: string
+  ): void {
+    this.newProductUnitConversions.update((current) =>
+      current.map((conversion, conversionIndex) => {
+        if (conversionIndex !== index) return conversion;
+        if (key === 'conversionRate') {
+          const rate = Number(value);
+          return { ...conversion, conversionRate: Number.isFinite(rate) ? rate : 0 };
+        }
+        return { ...conversion, [key]: value };
+      })
+    );
+
+    if (key === 'fromMetric' || key === 'toMetric') {
+      const conversion = this.newProductUnitConversions()[index];
+      if (conversion) {
+        this.newProductPossibleMetrics.update((current) =>
+          [...new Set([...current, conversion.fromMetric, conversion.toMetric])]
+        );
+      }
+    }
+  }
+
+  protected removeNewProductConversion(index: number): void {
+    this.newProductUnitConversions.update((current) =>
+      current.filter((_, conversionIndex) => conversionIndex !== index)
+    );
+  }
+
   protected submitNewProduct(): void {
     if (this.isCreatingProduct()) {
       return;
@@ -676,13 +735,43 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
       ...new Set([
         defaultMetric,
         ...this.newProductPossibleMetrics(),
+        ...this.newProductUnitConversions().flatMap((conversion) => [
+          conversion.fromMetric,
+          conversion.toMetric,
+        ]),
       ]),
     ];
+
+    const unitConversions = this.newProductUnitConversions();
+    const invalidConversion = unitConversions.find((conversion) =>
+      !conversion.fromMetric ||
+      !conversion.toMetric ||
+      conversion.fromMetric === conversion.toMetric ||
+      !Number.isFinite(conversion.conversionRate) ||
+      conversion.conversionRate <= 0
+    );
+
+    if (invalidConversion) {
+      this.createProductError.set('Each conversion must use two different units and a conversion rate greater than zero.');
+      return;
+    }
+
+    const duplicateConversionKeys = new Set<string>();
+    for (const conversion of unitConversions) {
+      const key = `${conversion.fromMetric}->${conversion.toMetric}`;
+      const reverseKey = `${conversion.toMetric}->${conversion.fromMetric}`;
+      if (duplicateConversionKeys.has(key) || duplicateConversionKeys.has(reverseKey)) {
+        this.createProductError.set('Duplicate or reverse conversion relationships are not allowed.');
+        return;
+      }
+      duplicateConversionKeys.add(key);
+    }
 
     const request: CreateProductRequest = {
       name,
       defaultMetric,
       possibleMetrics,
+      unitConversions,
       imagePath: null,
       reorderQuantity,
       isActive: this.newProductIsActive(),
@@ -730,6 +819,7 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
     this.newProductName.set('');
     this.newProductDefaultMetric.set('pcs');
     this.newProductPossibleMetrics.set(['pcs']);
+    this.newProductUnitConversions.set([]);
     this.newProductReorderQuantity.set('0');
     this.newProductIsActive.set(true);
     this.createProductError.set('');
@@ -803,6 +893,7 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
     this.editPossibleMetrics.set([
       ...new Set([product.defaultMetric, ...(product.possibleMetrics ?? [])]),
     ]);
+    this.editProductUnitConversions.set([]);
     this.editReorderQuantity.set(String(product.reorderQuantity ?? 0));
     this.editProductIsActive.set(product.isActive);
     this.editMargins.set({
@@ -818,15 +909,22 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
     this.isEditProductOpen.set(true);
     this.isLoadingEditBatches.set(true);
 
-    this.inventoryService
-      .getProductBatches(product.productId)
+    forkJoin({
+      batches: this.inventoryService.getProductBatches(product.productId),
+      conversions: this.productService.getProductUnitConversions(product.productId),
+    })
       .pipe(
         takeUntil(this.destroy$),
         finalize(() => this.isLoadingEditBatches.set(false))
       )
       .subscribe({
-        next: (response) => {
-          this.editBatches.set((response ?? []).map((batch) => ({
+        next: ({ batches, conversions }) => {
+          // Ignore a late response if the user has opened a different product.
+          if (this.editProduct()?.productId !== product.productId) {
+            return;
+          }
+
+          this.editBatches.set((batches ?? []).map((batch) => ({
             batchId: batch.batchId,
             expiryDate: batch.expiryDate ? batch.expiryDate.slice(0, 10) : null,
             purchaseDate: batch.purchaseDate ? batch.purchaseDate.slice(0, 10) : '',
@@ -837,11 +935,33 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
             rowVersion: batch.rowVersion,
             stockRowVersion: batch.stockRowVersion,
           })));
+
+          if (!conversions?.success) {
+            this.editProductError.set(
+              conversions?.message || 'Unable to load product unit conversions.'
+            );
+            return;
+          }
+
+          const savedConversions = conversions.data ?? [];
+          this.editProductUnitConversions.set(savedConversions);
+          this.editPossibleMetrics.update((current) => [
+            ...new Set([
+              ...current,
+              ...savedConversions.flatMap((conversion) => [
+                conversion.fromMetric,
+                conversion.toMetric,
+              ]),
+            ]),
+          ]);
         },
         error: (error: unknown) => {
-          console.error('Failed to load batches for editing:', error);
+          console.error('Failed to load product details for editing:', error);
           this.editProductError.set(
-            this.getErrorMessage(error, 'Unable to load product batches.')
+            this.getErrorMessage(
+              error,
+              'Unable to load product batches and unit conversions. Please try again.'
+            )
           );
         },
       });
@@ -855,6 +975,7 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
     this.isEditProductOpen.set(false);
     this.editProduct.set(null);
     this.editBatches.set([]);
+    this.editProductUnitConversions.set([]);
     this.editProductError.set('');
   }
 
@@ -881,13 +1002,88 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const isUsedByConversion = this.editProductUnitConversions().some(
+      (conversion) => conversion.fromMetric === metric || conversion.toMetric === metric
+    );
+    if (isUsedByConversion) {
+      this.editProductError.set(
+        'Remove or change the unit conversions using this metric before deselecting it.'
+      );
+      return;
+    }
+
     this.editPossibleMetrics.update((current) =>
       current.filter((item) => item !== metric)
     );
+    this.editProductError.set('');
   }
 
   protected isEditMetricSelected(metric: string): boolean {
     return this.editPossibleMetrics().includes(metric);
+  }
+
+  protected addEditProductConversion(): void {
+    const defaultMetric = this.editDefaultMetric();
+    const availableMetric = this.metricOptions.find(
+      (metric) => metric.value !== defaultMetric &&
+        !this.editProductUnitConversions().some(
+          (conversion) => conversion.fromMetric === metric.value &&
+            conversion.toMetric === defaultMetric
+        )
+    )?.value;
+
+    if (!availableMetric) {
+      this.editProductError.set('No additional unit is available for a new conversion.');
+      return;
+    }
+
+    this.editPossibleMetrics.update((current) =>
+      [...new Set([...current, availableMetric, defaultMetric])]
+    );
+    this.editProductUnitConversions.update((current) => [
+      ...current,
+      {
+        fromMetric: availableMetric,
+        toMetric: defaultMetric,
+        conversionRate: 1,
+      },
+    ]);
+    this.editProductError.set('');
+  }
+
+  protected onEditProductConversionChange(
+    index: number,
+    key: keyof ProductUnitConversion,
+    value: string
+  ): void {
+    this.editProductUnitConversions.update((current) =>
+      current.map((conversion, conversionIndex) => {
+        if (conversionIndex !== index) return conversion;
+        if (key === 'conversionRate') {
+          const rate = Number(value);
+          return {
+            ...conversion,
+            conversionRate: Number.isFinite(rate) ? rate : 0,
+          };
+        }
+        return { ...conversion, [key]: value };
+      })
+    );
+
+    const conversion = this.editProductUnitConversions()[index];
+    if (conversion) {
+      this.editPossibleMetrics.update((current) => [
+        ...new Set([...current, conversion.fromMetric, conversion.toMetric]),
+      ]);
+    }
+    this.editProductError.set('');
+  }
+
+  protected removeEditProductConversion(index: number): void {
+    this.editProductUnitConversions.update((current) =>
+      current.filter((_, conversionIndex) => conversionIndex !== index)
+    );
+    this.editProductError.set('');
   }
 
   protected onEditReorderQuantityChange(value: string): void {
@@ -959,9 +1155,14 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
 
     const name = this.editProductName().trim();
     const reorderQuantity = Number(this.editReorderQuantity());
+    const unitConversions = this.editProductUnitConversions();
     const metrics = [...new Set([
       this.editDefaultMetric(),
       ...this.editPossibleMetrics(),
+      ...unitConversions.flatMap((conversion) => [
+        conversion.fromMetric,
+        conversion.toMetric,
+      ]),
     ])];
 
     if (name.length < 2 || name.length > 200) {
@@ -979,6 +1180,34 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const invalidConversion = unitConversions.find((conversion) =>
+      !conversion.fromMetric ||
+      !conversion.toMetric ||
+      conversion.fromMetric === conversion.toMetric ||
+      !Number.isFinite(conversion.conversionRate) ||
+      conversion.conversionRate <= 0
+    );
+
+    if (invalidConversion) {
+      this.editProductError.set(
+        'Each conversion must use two different units and a conversion rate greater than zero.'
+      );
+      return;
+    }
+
+    const conversionKeys = new Set<string>();
+    for (const conversion of unitConversions) {
+      const key = `${conversion.fromMetric}->${conversion.toMetric}`;
+      const reverseKey = `${conversion.toMetric}->${conversion.fromMetric}`;
+      if (conversionKeys.has(key) || conversionKeys.has(reverseKey)) {
+        this.editProductError.set(
+          'Duplicate or reverse conversion relationships are not allowed.'
+        );
+        return;
+      }
+      conversionKeys.add(key);
+    }
+
     const batches = this.editBatches();
     for (let index = 0; index < batches.length; index++) {
       const batch = batches[index];
@@ -994,6 +1223,7 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
         name,
         defaultMetric: this.editDefaultMetric(),
         possibleMetrics: metrics,
+        unitConversions,
         imagePath: product.imagePath,
         reorderQuantity,
         isActive: this.editProductIsActive(),

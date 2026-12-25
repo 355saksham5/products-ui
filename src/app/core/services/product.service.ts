@@ -15,6 +15,20 @@ export interface ApiResponse<T> {
 }
 
 // ==========================================
+// PRODUCT UNIT CONVERSIONS
+// ==========================================
+
+/**
+ * A product-specific conversion relationship.
+ * ConversionRate means: 1 FromMetric = ConversionRate ToMetric.
+ */
+export interface ProductUnitConversion {
+  fromMetric: string;
+  toMetric: string;
+  conversionRate: number;
+}
+
+// ==========================================
 // CREATE PRODUCT
 // ==========================================
 
@@ -22,6 +36,8 @@ export interface CreateProductRequest {
   name: string;
   defaultMetric: string;
   possibleMetrics: string[];
+  /** Omitted when no additional conversion relationships are configured. */
+  unitConversions?: ProductUnitConversion[];
   imagePath: string | null;
   reorderQuantity: number;
   isActive: boolean;
@@ -49,6 +65,11 @@ export interface UpdateProductRequest {
   name: string;
   defaultMetric: string;
   possibleMetrics: string[];
+  /**
+   * Omitted to preserve existing conversions for older clients.
+   * An empty array explicitly clears all conversion relationships.
+   */
+  unitConversions?: ProductUnitConversion[];
   imagePath: string | null;
   reorderQuantity: number;
   isActive: boolean;
@@ -129,6 +150,20 @@ export class ProductService {
     return this.http.post<ApiResponse<CreatedProduct>>(
       `${this.apiUrl}/Category/${encodedCategoryId}/Products`,
       request
+    );
+  }
+
+  // ==========================================
+  // GET PRODUCT UNIT CONVERSIONS
+  // ==========================================
+
+  getProductUnitConversions(
+    productId: string
+  ): Observable<ApiResponse<ProductUnitConversion[]>> {
+    const encodedProductId = encodeURIComponent(productId);
+
+    return this.http.get<ApiResponse<ProductUnitConversion[]>>(
+      `${this.apiUrl}/${encodedProductId}/UnitConversions`
     );
   }
 

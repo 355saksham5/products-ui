@@ -214,8 +214,8 @@
                 </div>
                 <div class="impact-grid">
                   <div><small>Stock before</small><strong>{{ formatNumber(batch.beforeStockQuantity) }}</strong></div>
-                  <div><small>Invoice quantity</small><strong>{{ formatNumber(batch.invoiceQuantity) }}</strong></div>
-                  <div><small>Stock after</small><strong>{{ formatNumber(batch.afterStockQuantity) }}</strong></div>
+                  <div><small>Invoice quantity · {{ batch.invoiceMetric || 'unit not specified' }}</small><strong>{{ formatNumber(batch.invoiceQuantity) }}</strong></div>
+                  <div><small>Stock after · inventory metric</small><strong>{{ formatNumber(batch.afterStockQuantity) }}</strong></div>
                 </div>
                 @if (isBatchExpanded(batch.itemId)) {
                   <div class="comparison-scroll">
@@ -288,6 +288,7 @@
                 <label class="field-label">Possible metrics<input [value]="product.possibleMetrics.join(', ')" (change)="onPossibleMetricsChange(product.itemId, $any($event.target).value)" placeholder="Comma-separated units" /></label>
                 <label class="field-label">Reorder quantity<input type="number" min="0" [value]="product.reorderQuantity" (change)="updateNewProductField(product.itemId, 'reorderQuantity', +$any($event.target).value)" /></label>
                 <label class="field-label">Initial quantity<input type="number" min="0" step="0.001" [value]="product.initialQuantity" (change)="updateNewProductField(product.itemId, 'initialQuantity', +$any($event.target).value)" /></label>
+                <label class="field-label">Invoice unit<input [value]="product.initialMetric" (change)="updateNewProductField(product.itemId, 'initialMetric', $any($event.target).value)" placeholder="e.g. petti, dozen, pcs" /></label>
                 <label class="field-label">Purchase date<input type="date" [value]="product.purchaseDate ?? ''" (change)="updateNewProductField(product.itemId, 'purchaseDate', $any($event.target).value)" /></label>
                 <label class="field-label">Expiry date<input type="date" [value]="product.expiryDate ?? ''" (change)="updateNewProductField(product.itemId, 'expiryDate', $any($event.target).value || null)" /></label>
                 <label class="field-label">Weight<input type="number" min="0" step="0.001" [value]="product.weight ?? ''" (change)="updateNewProductField(product.itemId, 'weight', $any($event.target).value === '' ? null : +$any($event.target).value)" /></label>
@@ -295,6 +296,63 @@
                 <label class="field-label">MRP<input type="number" min="0" step="0.01" [value]="product.mrp ?? ''" (change)="updateNewProductField(product.itemId, 'mrp', $any($event.target).value === '' ? null : +$any($event.target).value)" /></label>
                 <label class="field-label checkbox-field"><input type="checkbox" [checked]="product.isActive" (change)="updateNewProductField(product.itemId, 'isActive', $any($event.target).checked)" /> Active product</label>
               </div>
+              <section class="conversion-editor" aria-label="Product unit conversions">
+                <div class="conversion-editor-heading">
+                  <div>
+                    <h4>Unit conversion setup</h4>
+                    <p>Stock is stored in the default metric. Add the exact relationship for each invoice unit.</p>
+                  </div>
+                  <button type="button" class="btn btn-secondary" (click)="addUnitConversion(product.itemId)">Add conversion</button>
+                </div>
+                <div class="conversion-default-row">
+                  <span>Default inventory metric</span>
+                  <strong>{{ product.defaultMetric || 'Not set' }}</strong>
+                </div>
+                @if (product.unitConversions.length > 0) {
+                  <div class="conversion-table-scroll">
+                    <table class="conversion-table">
+                      <thead>
+                        <tr>
+                          <th>From unit</th>
+                          <th>To default metric</th>
+                          <th>Conversion rate</th>
+                          <th>Relationship</th>
+                          <th><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (conversion of product.unitConversions; track $index; let conversionIndex = $index) {
+                          <tr>
+                            <td>
+                              <input class="grid-input" [value]="conversion.fromMetric" (change)="updateUnitConversion(product.itemId, conversionIndex, 'fromMetric', $any($event.target).value)" [attr.aria-label]="'Conversion source unit ' + (conversionIndex + 1)" placeholder="e.g. petti" />
+                            </td>
+                            <td>
+                              <input class="grid-input" [value]="conversion.toMetric" (change)="updateUnitConversion(product.itemId, conversionIndex, 'toMetric', $any($event.target).value)" [attr.aria-label]="'Conversion target unit ' + (conversionIndex + 1)" [placeholder]="product.defaultMetric || 'Default metric'" />
+                            </td>
+                            <td>
+                              <input class="grid-input numeric-input" type="number" min="0.000001" step="0.000001" [value]="conversion.conversionRate" (change)="updateUnitConversion(product.itemId, conversionIndex, 'conversionRate', $any($event.target).value)" [attr.aria-label]="'Conversion rate ' + (conversionIndex + 1)" />
+                            </td>
+                            <td class="conversion-example">
+                              1 {{ conversion.fromMetric || 'unit' }} = {{ formatNumber(conversion.conversionRate) }} {{ conversion.toMetric || product.defaultMetric || 'default units' }}
+                            </td>
+                            <td>
+                              <button type="button" class="text-button conversion-remove" (click)="removeUnitConversion(product.itemId, conversionIndex)" [attr.aria-label]="'Remove conversion ' + (conversionIndex + 1)">Remove</button>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <p class="conversion-empty">No additional unit conversions configured. Add one if the invoice unit differs from the default metric.</p>
+                }
+                @if (product.initialMetric && product.defaultMetric && product.initialMetric.trim().toLowerCase() !== product.defaultMetric.trim().toLowerCase()) {
+                  <p class="conversion-hint">Invoice quantity: {{ formatNumber(product.initialQuantity) }} {{ product.initialMetric }}. Add a conversion from {{ product.initialMetric }} to {{ product.defaultMetric }} before confirming.</p>
+                } @else {
+                  <p class="conversion-hint">Invoice quantity: {{ formatNumber(product.initialQuantity) }} {{ product.initialMetric || product.defaultMetric }}. The initial stock uses the default metric.</p>
+                }
+              </section>
+
               <div class="margin-editor">
                 <h4>Product margins</h4>
                 <div class="margin-grid">

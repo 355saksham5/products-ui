@@ -2958,3 +2958,174 @@ input:disabled {
     padding: 9px;
   }
 }
+
+/* PRODUCT UNIT CONVERSION EDITOR */
+
+.conversion-editor {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #e9dced;
+  border-radius: 12px;
+  background: #fdfaff;
+}
+
+.conversion-editor-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.conversion-editor-heading h4 {
+  margin: 0;
+  color: #392b42;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.conversion-editor-heading p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.conversion-default-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #eee5f2;
+  border-radius: 8px;
+  background: #fff;
+  color: #786b80;
+  font-size: 11px;
+}
+
+.conversion-default-row strong {
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.conversion-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #ece4ef;
+  border-radius: 9px;
+  background: #fff;
+  -webkit-overflow-scrolling: touch;
+}
+
+.conversion-table {
+  width: 100%;
+  min-width: 690px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.conversion-table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid #eae2ed;
+  background: #f7f1fa;
+  color: #716279;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.conversion-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #f0ebf2;
+  color: #554a5d;
+  font-size: 11px;
+  vertical-align: middle;
+}
+
+.conversion-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.conversion-table .grid-input {
+  width: 100%;
+  min-width: 105px;
+}
+
+.conversion-table .numeric-input {
+  min-width: 115px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.conversion-example {
+  min-width: 175px;
+  color: #65516f !important;
+  font-size: 10px !important;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.conversion-remove {
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+.conversion-remove:hover {
+  color: #982b33;
+  text-decoration: underline;
+}
+
+.conversion-empty {
+  margin: 0;
+  padding: 13px 14px;
+  border: 1px dashed #d9c9e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #82758a;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.conversion-hint {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--primary);
+  border-radius: 0 7px 7px 0;
+  background: #f5edf9;
+  color: #65516f;
+  font-size: 10px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.conversion-editor :focus-visible {
+  outline: 2px solid rgba(128, 0, 185, 0.45);
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+  .conversion-editor {
+    gap: 11px;
+    padding: 13px;
+  }
+
+  .conversion-editor-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .conversion-editor-heading .btn {
+    align-self: flex-start;
+  }
+
+  .conversion-default-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+}
