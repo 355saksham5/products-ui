@@ -1,0 +1,613 @@
+<div class="billing-shell">
+
+  <!-- ADMIN NAVIGATION -->
+  <aside class="billing-sidebar">
+    <div class="sidebar-heading">ADMIN PANEL</div>
+
+    <nav class="sidebar-nav" aria-label="Admin navigation">
+
+      <a
+        routerLink="/admin/inventory"
+        routerLinkActive="active"
+        class="nav-inventory"
+      >
+        <span class="nav-icon">▦</span>
+        <span>Inventory Dashboard</span>
+      </a>
+
+      <a
+        routerLink="/admin/users"
+        routerLinkActive="active"
+        class="nav-users"
+      >
+        <span class="nav-icon">♙</span>
+        <span>Users</span>
+      </a>
+
+      <a
+        routerLink="/admin/billing"
+        routerLinkActive="active"
+        class="nav-billing"
+      >
+        <span class="nav-icon">▤</span>
+        <span>Billing</span>
+      </a>
+
+    </nav>
+  </aside>
+
+
+  <!-- MAIN CONTENT -->
+  <main class="billing-main">
+
+    <header class="billing-heading">
+      <div>
+        <p class="eyebrow">ADMIN PANEL</p>
+        <h1>New Bill</h1>
+        <p class="heading-subtitle">
+          Create and manage customer invoices
+        </p>
+      </div>
+    </header>
+
+
+    <!-- BILL DETAILS -->
+    <section class="panel bill-details-panel">
+
+      <div class="section-heading">
+        <div>
+          <h2>Bill Details</h2>
+          <p>Enter the customer and invoice information.</p>
+        </div>
+      </div>
+
+
+      <div class="details-grid">
+
+        <div class="field">
+          <label for="billNumber">Bill No.</label>
+
+          <input
+            id="billNumber"
+            class="readonly"
+            [value]="billNumberDisplay"
+            readonly
+          >
+        </div>
+
+
+        <div class="field">
+          <label for="tenantName">Tenant</label>
+
+          <input
+            id="tenantName"
+            class="readonly"
+            [value]="tenantName"
+            readonly
+          >
+
+          @if (loadingTenant) {
+            <small>Loading tenant information...</small>
+          }
+        </div>
+
+
+        <div class="field">
+          <label for="billDate">Bill Date</label>
+
+          <input
+            id="billDate"
+            type="date"
+            [(ngModel)]="billDate"
+            [disabled]="savingBill || !!savedBill"
+          >
+        </div>
+
+
+        <!-- CUSTOMER NAME WITH MICROPHONE -->
+        <div class="field">
+
+          <label for="customerName">
+            Customer Name <span class="required">*</span>
+          </label>
+
+          <div class="voice-input-wrapper">
+
+            <input
+              id="customerName"
+              type="text"
+              placeholder="Enter customer name"
+              autocomplete="off"
+              maxlength="150"
+              [(ngModel)]="customerName"
+              [disabled]="savingBill || !!savedBill"
+            >
+
+            <button
+              type="button"
+              class="mic-button"
+              [class.recording]="isMicActive('customer')"
+              [disabled]="savingBill || !!savedBill"
+              [attr.aria-label]="
+                isMicActive('customer')
+                  ? 'Stop voice input'
+                  : 'Enter customer name using voice'
+              "
+              [title]="
+                isMicActive('customer')
+                  ? 'Listening...'
+                  : 'Speak customer name'
+              "
+              (click)="
+                isMicActive('customer')
+                  ? stopVoiceInput()
+                  : startVoiceInput('customer')
+              "
+            >
+              @if (isMicActive('customer')) {
+                <span>■</span>
+              } @else {
+                <span>🎙</span>
+              }
+            </button>
+
+          </div>
+
+          <small>
+            Enter the name directly or use the microphone.
+          </small>
+
+        </div>
+
+
+        <!-- CUSTOMER TYPE -->
+        <div class="field">
+
+          <label for="customerType">
+            Customer Type <span class="required">*</span>
+          </label>
+
+          <select
+            id="customerType"
+            [(ngModel)]="selectedCustomerType"
+            (ngModelChange)="onCustomerTypeChange()"
+            [disabled]="savingBill || !!savedBill"
+          >
+            @for (type of customerTypes | keyvalue; track type.key) {
+              <option [ngValue]="+type.key">
+                {{ type.value }}
+              </option>
+            }
+          </select>
+
+          <small>
+            Product margin is calculated using customer type.
+          </small>
+
+        </div>
+
+      </div>
+
+    </section>
+
+
+    <!-- PRODUCTS -->
+    <section class="panel products-panel">
+
+      <div class="section-heading products-heading">
+
+        <div>
+          <h2>Products</h2>
+          <p>
+            Add products, adjust quantities and manage margins.
+          </p>
+        </div>
+
+        <div class="products-heading-meta">
+          <span class="stock-status">
+            @if (loadingProducts) {
+              Loading inventory...
+            } @else {
+              {{ products.length }} products available
+            }
+          </span>
+        </div>
+
+      </div>
+
+
+      @if (voiceTranscript) {
+        <div class="voice-transcript" aria-live="polite">
+          <strong>Voice input received:</strong>
+          <span>{{ voiceTranscript }}</span>
+        </div>
+      }
+
+      @if (voiceWarnings.length) {
+        <div class="voice-warning-summary" role="status">
+          <strong>Please review the voice-entry notes:</strong>
+          <ul>
+            @for (warning of voiceWarnings; track $index) {
+              <li>{{ warning }}</li>
+            }
+          </ul>
+        </div>
+      }
+
+      <!-- PRODUCT SUGGESTIONS -->
+      <datalist id="billing-products">
+        @for (product of products; track product.productId) {
+          <option [value]="product.name"></option>
+        }
+      </datalist>
+
+
+      <!-- PRODUCT TABLE -->
+      @if (billItems.length > 0) {
+
+        <div class="table-scroll">
+
+          <table class="bill-table">
+
+            <thead>
+              <tr>
+                <th class="serial-col">Sr. No.</th>
+                <th class="product-col">
+                  Product Name <span class="required">*</span>
+                </th>
+                <th>Qty</th>
+                <th>Unit</th>
+                <th>CP (₹)</th>
+                <th>Margin %</th>
+                <th>SP (₹)</th>
+                <th>Total (₹)</th>
+                <th class="action-col"></th>
+              </tr>
+            </thead>
+
+
+            <tbody>
+
+              @for (item of billItems; track $index; let i = $index) {
+
+                <tr>
+
+                  <td class="serial-cell">
+                    {{ i + 1 }}
+                  </td>
+
+
+                  <!-- PRODUCT INPUT -->
+                  <td class="product-cell">
+
+                    <input
+                      class="cell-input product-search"
+                      type="text"
+                      list="billing-products"
+                      placeholder="Search product"
+                      [(ngModel)]="item.productSearch"
+                      (ngModelChange)="onProductSearch(item, $event)"
+                      [disabled]="savingBill || !!savedBill || voiceProcessing"
+                      autocomplete="off"
+                    >
+
+                    @if (item.productId) {
+                      <small class="available-stock">
+                        Available: {{ item.availableQuantity }}
+                      </small>
+                    }
+
+                    @if (item.voiceWarning) {
+                      <small class="voice-row-warning" role="alert">
+                        {{ item.voiceWarning }}
+                      </small>
+                    }
+
+                  </td>
+
+
+                  <!-- QUANTITY -->
+                  <td>
+                    <input
+                      class="cell-input qty-input"
+                      [class.stock-exceeded]="item.stockExceeded"
+                      [attr.aria-invalid]="item.stockExceeded ? 'true' : null"
+                      [attr.aria-describedby]="item.stockExceeded ? 'stock-error-' + i : null"
+                      type="number"
+                      min="0.001"
+                      step="any"
+                      [(ngModel)]="item.quantity"
+                      (ngModelChange)="updateQuantity(item)"
+                      [disabled]="
+                        !item.productId ||
+                        savingBill ||
+                        !!savedBill
+                      "
+                    >
+                    @if (item.stockExceeded) {
+                      <small class="stock-quantity-error" [id]="'stock-error-' + i" role="alert">
+                        Only {{ item.availableQuantity }} available
+                      </small>
+                    }
+                  </td>
+
+
+                  <!-- UNIT -->
+                  <td>
+                    <select
+                      class="cell-input unit-input"
+                      [ngModel]="item.unit"
+                      (ngModelChange)="updateUnit(item, $event)"
+                      [disabled]="
+                        !item.productId ||
+                        savingBill ||
+                        !!savedBill
+                      "
+                    >
+                      @for (
+                        unit of item.possibleMetrics;
+                        track unit
+                      ) {
+                        <option [ngValue]="unit">
+                          {{ getMetricLabel(unit) }}
+                        </option>
+                      }
+                    </select>
+                  </td>
+
+
+                  <!-- COST PRICE -->
+                  <td>
+                    <span class="money-value">
+                      {{ item.costPrice | number:'1.2-2' }}
+                    </span>
+                  </td>
+
+
+                  <!-- MARGIN -->
+                  <td>
+                    <input
+                      class="cell-input margin-input"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      [(ngModel)]="item.marginPercent"
+                      (ngModelChange)="updateMargin(item)"
+                      [disabled]="
+                        !item.productId ||
+                        savingBill ||
+                        !!savedBill
+                      "
+                    >
+                  </td>
+
+
+                  <!-- SELLING PRICE -->
+                  <td>
+                    <span class="selling-price">
+                      {{ item.sellingPrice | number:'1.2-2' }}
+                    </span>
+                  </td>
+
+
+                  <!-- TOTAL -->
+                  <td>
+                    <strong class="line-total">
+                      {{ item.total | number:'1.2-2' }}
+                    </strong>
+                  </td>
+
+
+                  <!-- REMOVE -->
+                  <td>
+                    <button
+                      class="icon-button delete-button"
+                      type="button"
+                      aria-label="Remove product"
+                      (click)="removeItem(i)"
+                      [disabled]="savingBill || !!savedBill"
+                    >
+                      ×
+                    </button>
+                  </td>
+
+                </tr>
+
+              }
+
+            </tbody>
+
+          </table>
+
+        </div>
+
+      } @else {
+
+        <!-- EMPTY BILL STATE -->
+        <div class="empty-products">
+
+          <div class="empty-products-icon">
+            ▤
+          </div>
+
+          <h3>No products added yet</h3>
+
+          <p>
+            Start adding products to create this bill.
+          </p>
+
+          <button
+            class="add-row-button empty-add-button"
+            type="button"
+            (click)="addProductRow()"
+            [disabled]="savingBill || !!savedBill"
+          >
+            ＋ Add First Product
+          </button>
+
+        </div>
+
+      }
+
+
+      <!-- PRODUCTS FOOTER -->
+      <div class="products-footer">
+
+        <div class="product-entry-actions">
+          <button
+            class="add-row-button"
+            type="button"
+            (click)="addProductRow()"
+            [disabled]="savingBill || !!savedBill || voiceProcessing"
+          >
+            ＋ Add Product
+          </button>
+
+          <label class="voice-language-control">
+            <span>Voice language</span>
+            <select
+              [(ngModel)]="voiceLanguage"
+              [disabled]="savingBill || !!savedBill || voiceProcessing || activeMic !== null"
+              aria-label="Voice input language"
+            >
+              <option value="en-IN">English</option>
+              <option value="hi-IN">Hindi / Hinglish</option>
+            </select>
+          </label>
+
+          <div class="voice-text-entry">
+            <textarea
+              class="voice-textarea"
+              [(ngModel)]="voiceTextInput"
+              rows="2"
+              placeholder="Or type: 5 packets Tata Salt, 2 boxes Parle-G..."
+              [disabled]="savingBill || !!savedBill || loadingProducts || voiceProcessing"
+              aria-label="Type products, quantities and units"
+            ></textarea>
+
+            <button
+              class="voice-text-button"
+              type="button"
+              (click)="processTypedBill()"
+              [disabled]="savingBill || !!savedBill || loadingProducts || voiceProcessing || !voiceTextInput.trim()"
+            >
+              Add from text
+            </button>
+          </div>
+
+          <button
+            class="speak-bill-button"
+            type="button"
+            [class.recording]="isMicActive('bill')"
+            [disabled]="savingBill || !!savedBill || loadingProducts || voiceProcessing"
+            (click)="
+              isMicActive('bill')
+                ? stopVoiceInput()
+                : startSpeakBill()
+            "
+          >
+            @if (voiceProcessing) {
+              <span class="speak-bill-icon">◌</span>
+              <span>Processing bill...</span>
+            } @else if (isMicActive('bill')) {
+              <span class="speak-bill-icon">■</span>
+              <span>Stop listening</span>
+            } @else {
+              <span class="speak-bill-icon">🎙</span>
+              <span>Speak Bill</span>
+            }
+          </button>
+        </div>
+
+
+        <div class="bill-totals">
+
+          <span>
+            Total Items:
+            <strong>{{ populatedItemCount }}</strong>
+          </span>
+
+          <span class="totals-divider"></span>
+
+          <div class="grand-total-label">
+            Grand Total (₹)
+
+            <strong>
+              {{ grandTotal | number:'1.2-2' }}
+            </strong>
+          </div>
+
+        </div>
+
+      </div>
+
+
+      @if (loadingProducts) {
+        <p class="loading-note">
+          Loading inventory products...
+        </p>
+      } @else if (!products.length) {
+        <p class="loading-note">
+          No products with available stock were found.
+        </p>
+      }
+
+    </section>
+
+
+    <!-- BILLING FEEDBACK: kept near the bill controls so errors remain visible -->
+    @if (errorMessage) {
+      <div class="notice notice-error" role="alert" aria-live="assertive">
+        {{ errorMessage }}
+      </div>
+    }
+
+    @if (successMessage) {
+      <div class="notice notice-success" role="status" aria-live="polite">
+        {{ successMessage }}
+      </div>
+    }
+
+
+    <!-- BILL ACTIONS -->
+    <div class="billing-actions">
+
+      <button
+        class="action-clear"
+        type="button"
+        (click)="clearBill()"
+        [disabled]="savingBill"
+      >
+        Clear
+      </button>
+
+
+      <button
+        class="action-print"
+        type="button"
+        (click)="printSavedBill()"
+        [disabled]="savingBill || !populatedItemCount"
+      >
+        ▣ <span>{{ savedBill ? 'Print Bill' : 'Save & Print Bill' }}</span>
+      </button>
+
+
+      <button
+        class="action-save"
+        type="button"
+        (click)="saveBill()"
+        [disabled]="
+          savingBill ||
+          !!savedBill ||
+          !populatedItemCount
+        "
+      >
+        {{ savingBill ? 'Saving...' : 'Save Bill' }}
+      </button>
+
+    </div>
+
+  </main>
+
+</div>

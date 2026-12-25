@@ -1,0 +1,399 @@
+<div class="bill-onboarding-page">
+  <nav class="page-breadcrumb" aria-label="Breadcrumb">
+    <button
+      type="button"
+      class="breadcrumb-link"
+      (click)="goBack()"
+      [disabled]="isUploading() || isConfirming()"
+    >
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M3 9.2 10 3l7 6.2V17h-5v-4.7H8V17H3V9.2Z"
+          stroke="currentColor" stroke-width="1.5"
+          stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      Inventory
+    </button>
+    <span class="breadcrumb-separator" aria-hidden="true">/</span>
+    <span class="breadcrumb-current" aria-current="page">Supplier Bill Onboarding</span>
+  </nav>
+
+  <header class="onboarding-header">
+    <div class="header-copy">
+      <p class="eyebrow">INVENTORY MANAGEMENT <span class="eyebrow-divider">/</span> BILL IMPORT</p>
+      <h1>Supplier bill onboarding</h1>
+      <p class="page-subtitle">Upload a supplier invoice, review the extracted items, and approve the inventory changes.</p>
+    </div>
+    <span class="status-pill" [class.status-review]="preview()" [class.status-upload]="!preview()">
+      <span class="status-indicator" aria-hidden="true"></span>
+      {{ preview() ? 'Needs review' : 'Awaiting invoice' }}
+    </span>
+  </header>
+
+  @if (successMessage()) {
+    <div class="alert alert-success" role="status">{{ successMessage() }}</div>
+  }
+
+  @if (uploadError()) {
+    <div class="alert alert-error" role="alert">{{ uploadError() }}</div>
+  }
+
+  @if (!preview()) {
+    <section class="onboarding-steps" aria-label="Import process">
+      <div class="onboarding-step is-current">
+        <span class="step-number">1</span>
+        <span class="step-copy"><strong>Upload invoice</strong><small>Select your supplier bill</small></span>
+      </div>
+      <span class="step-connector" aria-hidden="true"></span>
+      <div class="onboarding-step">
+        <span class="step-number">2</span>
+        <span class="step-copy"><strong>Review details</strong><small>Check extracted products</small></span>
+      </div>
+      <span class="step-connector" aria-hidden="true"></span>
+      <div class="onboarding-step">
+        <span class="step-number">3</span>
+        <span class="step-copy"><strong>Confirm import</strong><small>Update your inventory</small></span>
+      </div>
+    </section>
+
+    <section class="upload-panel">
+      <div class="upload-heading">
+        <div class="upload-icon" aria-hidden="true">↑</div>
+        <div>
+          <h2>Upload supplier invoice</h2>
+          <p>Choose a PDF or image of the supplier bill to generate an editable preview.</p>
+        </div>
+      </div>
+
+      <label class="file-drop-zone" for="supplierInvoiceFile">
+        <span class="file-drop-icon" aria-hidden="true">＋</span>
+        <strong>Choose an invoice file</strong>
+        <span>PDF, JPG, PNG or WebP · Maximum size 10 MB</span>
+        <input
+          id="supplierInvoiceFile"
+          type="file"
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          (change)="onFileSelected($event)"
+          [disabled]="isUploading()"
+        />
+      </label>
+
+      @if (selectedFile(); as file) {
+        <div class="selected-file">
+          <div class="file-meta">
+            <span class="file-icon" aria-hidden="true">▤</span>
+            <div>
+              <strong>{{ file.name }}</strong>
+              <small>{{ getFileSize(file) }}</small>
+            </div>
+          </div>
+          <button type="button" class="text-button" (click)="removeSelectedFile()" [disabled]="isUploading()">Remove</button>
+        </div>
+      }
+
+      <div class="upload-actions">
+        <button type="button" class="btn btn-secondary" (click)="goBack()" [disabled]="isUploading()">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="uploadAndGeneratePreview()" [disabled]="!selectedFile() || isUploading()">
+          @if (isUploading()) {
+            <span class="button-spinner" aria-hidden="true"></span>
+            Generating…
+          } @else {
+            Generate preview
+          }
+        </button>
+      </div>
+      @if (isUploading()) {
+        <div class="preview-processing" role="status" aria-live="polite">
+          <span class="preview-spinner" aria-hidden="true"></span>
+          <div class="preview-processing-copy">
+            <strong>Generating your invoice preview</strong>
+            <span>Extracting invoice details and matching products with your inventory. This may take a moment.</span>
+          </div>
+        </div>
+      }
+    </section>
+  } @else {
+    <section class="summary-grid" aria-label="Invoice summary">
+      <article class="summary-card">
+        <span class="summary-label">Invoice items</span>
+        <strong>{{ totalItems() }}</strong>
+      </article>
+      <article class="summary-card">
+        <span class="summary-label">Existing products</span>
+        <strong>{{ existingProductCount() }}</strong>
+      </article>
+      <article class="summary-card">
+        <span class="summary-label">New products</span>
+        <strong>{{ newProductCount() }}</strong>
+      </article>
+      <article class="summary-card summary-attention">
+        <span class="summary-label">Needs review</span>
+        <strong>{{ reviewCount() }}</strong>
+      </article>
+    </section>
+
+    <section class="invoice-workspace">
+      <div class="workspace-heading">
+        <div>
+          <p class="eyebrow">EXTRACTED INVOICE</p>
+          <h2>{{ preview()!.fileName }}</h2>
+          <p class="workspace-description">Review and correct extracted values before onboarding. Existing inventory batches will not be overwritten.</p>
+        </div>
+        <span class="review-badge">{{ preview()!.summary.validationErrors }} errors · {{ preview()!.summary.validationWarnings }} warnings</span>
+      </div>
+
+      <nav class="review-tabs" aria-label="Filter invoice items">
+        <button type="button" [class.active]="activeTab() === 'all'" (click)="activeTab.set('all')">All items <span>{{ totalItems() }}</span></button>
+        <button type="button" [class.active]="activeTab() === 'existing'" (click)="activeTab.set('existing')">Existing products <span>{{ existingProductCount() }}</span></button>
+        <button type="button" [class.active]="activeTab() === 'new'" (click)="activeTab.set('new')">New products <span>{{ newProductCount() }}</span></button>
+        <label class="search-box">
+          <span aria-hidden="true">⌕</span>
+          <input type="search" placeholder="Search invoice products" [value]="searchTerm()" (input)="searchTerm.set($any($event.target).value)" />
+        </label>
+      </nav>
+
+      <div class="table-scroll">
+        <table class="invoice-table">
+          <thead>
+            <tr>
+              <th>Line</th>
+              <th>Invoice product</th>
+              <th>Quantity</th>
+              <th>Unit</th>
+              <th>Purchase date</th>
+              <th>Expiry date</th>
+              <th>Weight</th>
+              <th>Cost price</th>
+              <th>MRP</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of filteredInvoiceLines(); track line.lineNumber) {
+              <tr>
+                <td class="line-number">{{ line.lineNumber }}</td>
+                <td>
+                  <input class="grid-input product-name-input" [value]="line.productName" (change)="updateInvoiceField(line.lineNumber, 'productName', $any($event.target).value)" aria-label="Invoice product name" />
+                  @if (line.warnings?.length) {
+                    <small class="cell-warning">{{ line.warnings.join(' · ') }}</small>
+                  }
+                </td>
+                <td><input class="grid-input numeric-input" type="number" min="0" step="0.001" [value]="line.quantity" (change)="updateInvoiceField(line.lineNumber, 'quantity', $any($event.target).value)" aria-label="Quantity" /></td>
+                <td><input class="grid-input unit-input" [value]="line.unit ?? ''" (change)="updateInvoiceField(line.lineNumber, 'unit', $any($event.target).value)" aria-label="Unit" /></td>
+                <td><input class="grid-input date-input" type="date" [value]="line.purchaseDate ?? ''" (change)="updateInvoiceField(line.lineNumber, 'purchaseDate', $any($event.target).value)" aria-label="Purchase date" /></td>
+                <td><input class="grid-input date-input" type="date" [value]="line.expiryDate ?? ''" (change)="updateInvoiceField(line.lineNumber, 'expiryDate', $any($event.target).value)" aria-label="Expiry date" /></td>
+                <td><input class="grid-input numeric-input" type="number" min="0" step="0.001" [value]="line.weight ?? ''" (change)="updateInvoiceField(line.lineNumber, 'weight', $any($event.target).value)" aria-label="Weight" /></td>
+                <td><input class="grid-input numeric-input" type="number" min="0" step="0.01" [value]="line.costPrice ?? ''" (change)="updateInvoiceField(line.lineNumber, 'costPrice', $any($event.target).value)" aria-label="Cost price" /></td>
+                <td><input class="grid-input numeric-input" type="number" min="0" step="0.01" [value]="line.mrp ?? ''" (change)="updateInvoiceField(line.lineNumber, 'mrp', $any($event.target).value)" aria-label="MRP" /></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="9" class="empty-state">No invoice items match this view.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (activeTab() !== 'new' && preview()!.existingProducts.length > 0) {
+      <section class="detail-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">INVENTORY MATCHES</p><h2>Existing products</h2></div>
+          <span class="section-count">{{ preview()!.existingProducts.length }} products</span>
+        </div>
+        @for (product of preview()!.existingProducts; track product.itemId) {
+          <article class="product-review-card">
+            <div class="product-card-heading">
+              <div>
+                <h3>{{ product.productName }}</h3>
+              </div>
+              <span class="match-chip">Existing product</span>
+            </div>
+            @for (batch of product.batches; track batch.itemId) {
+              <div class="batch-review">
+                <div class="batch-title-row">
+                  <strong>Invoice line {{ batch.invoiceLineNumber }} · New batch</strong>
+                  <button type="button" class="text-button" (click)="toggleBatchDetails(batch.itemId)">{{ isBatchExpanded(batch.itemId) ? 'Hide stock impact' : 'View stock impact' }}</button>
+                </div>
+                <div class="impact-grid">
+                  <div><small>Stock before</small><strong>{{ formatNumber(batch.beforeStockQuantity) }}</strong></div>
+                  <div><small>Invoice quantity · {{ batch.invoiceMetric || 'unit not specified' }}</small><strong>{{ formatNumber(batch.invoiceQuantity) }}</strong></div>
+                  <div><small>Stock after · inventory metric</small><strong>{{ formatNumber(batch.afterStockQuantity) }}</strong></div>
+                </div>
+                @if (isBatchExpanded(batch.itemId)) {
+                  <div class="comparison-scroll">
+                    <table class="comparison-table">
+                      <thead><tr><th>Attribute</th><th>Before</th><th>Invoice</th><th>After</th></tr></thead>
+                      <tbody>
+                        <tr><td>Purchase date</td><td>{{ batch.beforePurchaseDate || '—' }}</td><td>{{ batch.invoicePurchaseDate || '—' }}</td><td>{{ batch.invoicePurchaseDate || '—' }}</td></tr>
+                        <tr><td>Expiry date</td><td>{{ batch.beforeExpiryDate || '—' }}</td><td>{{ batch.invoiceExpiryDate || '—' }}</td><td>{{ batch.invoiceExpiryDate || '—' }}</td></tr>
+                        <tr><td>Weight</td><td>{{ formatNumber(batch.beforeWeight) }}</td><td class="changed-cell">{{ formatNumber(batch.invoiceWeight) }}</td><td>{{ formatNumber(batch.invoiceWeight) }}</td></tr>
+                        <tr><td>Cost price</td><td>{{ formatCurrency(batch.beforeCostPrice) }}</td><td class="changed-cell">{{ formatCurrency(batch.invoiceCostPrice) }}</td><td>{{ formatCurrency(batch.invoiceCostPrice) }}</td></tr>
+                        <tr><td>MRP</td><td>{{ formatCurrency(batch.beforeMrp) }}</td><td class="changed-cell">{{ formatCurrency(batch.invoiceMrp) }}</td><td>{{ formatCurrency(batch.invoiceMrp) }}</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                }
+                @if (batch.validationMessages?.length) {
+                  <ul class="validation-list">
+                    @for (message of batch.validationMessages; track $index) {
+                      <li [class.validation-error]="message.severity.toLowerCase() === 'error'">{{ message.message }}</li>
+                    }
+                  </ul>
+                }
+              </div>
+            }
+            <div class="margin-note">Existing product margins will remain unchanged.</div>
+          </article>
+        }
+      </section>
+    }
+
+    @if (activeTab() !== 'existing' && preview()!.newProducts.length > 0) {
+      <section class="detail-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">PRODUCT SETUP</p><h2>New product review</h2><p>Resolve each unmatched invoice line before approval.</p></div>
+          <span class="section-count">{{ preview()!.newProducts.length }} items</span>
+        </div>
+        @for (product of preview()!.newProducts; track product.itemId) {
+          <article class="product-review-card new-product-card">
+            <div class="product-card-heading">
+              <div><h3>{{ product.extractedProductName }}</h3><p>Invoice line {{ product.invoiceLineNumber }} · Match: {{ product.matchStatus }} · {{ formatConfidence(product.matchConfidence) }}</p>@if (product.matchReason) { <small>{{ product.matchReason }}</small> }</div>
+              <span class="match-chip match-new">Needs resolution</span>
+            </div>
+
+            <div class="resolution-controls">
+              <label class="radio-option"><input type="radio" [name]="'resolution-' + product.itemId" [checked]="getResolution(product.itemId) === 'NewProduct'" (change)="setResolution(product.itemId, 'NewProduct')" /> Create as a new product</label>
+              <label class="radio-option"><input type="radio" [name]="'resolution-' + product.itemId" [checked]="getResolution(product.itemId) === 'ExistingProduct'" (change)="setResolution(product.itemId, 'ExistingProduct')" /> Map to an existing product</label>
+            </div>
+
+            @if (getResolution(product.itemId) === 'ExistingProduct') {
+              <label class="field-label">Select existing product
+                <select [value]="getSelectedProduct(product.itemId)" (change)="setSelectedProduct(product.itemId, $any($event.target).value)">
+                  <option value="">Choose product</option>
+                  @for (alternative of product.matchAlternatives; track alternative.productId) {
+                    <option [value]="alternative.productId">{{ alternative.productName }} · {{ formatConfidence(alternative.confidence) }}</option>
+                  }
+                </select>
+              </label>
+            }
+
+            @if (getResolution(product.itemId) === 'NewProduct') {
+              <div class="product-setup-grid">
+                <label class="field-label">Product name<input [value]="product.productName" (input)="updateNewProductField(product.itemId, 'productName', $any($event.target).value)" /></label>
+                <label class="field-label">Category
+                  <select [value]="product.categoryId ?? ''" (change)="updateNewProductField(product.itemId, 'categoryId', $any($event.target).value)">
+                    <option value="">Select category</option>
+                    @for (category of categories(); track category.categoryId) { <option [value]="category.categoryId">{{ category.name }}</option> }
+                  </select>
+                </label>
+                <label class="field-label">Default metric<input [value]="product.defaultMetric" (input)="updateNewProductField(product.itemId, 'defaultMetric', $any($event.target).value)" placeholder="e.g. pcs, kg, box" /></label>
+                <label class="field-label">Possible metrics<input [value]="product.possibleMetrics.join(', ')" (change)="onPossibleMetricsChange(product.itemId, $any($event.target).value)" placeholder="Comma-separated units" /></label>
+                <label class="field-label">Reorder quantity<input type="number" min="0" [value]="product.reorderQuantity" (change)="updateNewProductField(product.itemId, 'reorderQuantity', +$any($event.target).value)" /></label>
+                <label class="field-label">Initial quantity<input type="number" min="0" step="0.001" [value]="product.initialQuantity" (change)="updateNewProductField(product.itemId, 'initialQuantity', +$any($event.target).value)" /></label>
+                <label class="field-label">Invoice unit<input [value]="product.initialMetric" (change)="updateNewProductField(product.itemId, 'initialMetric', $any($event.target).value)" placeholder="e.g. petti, dozen, pcs" /></label>
+                <label class="field-label">Purchase date<input type="date" [value]="product.purchaseDate ?? ''" (change)="updateNewProductField(product.itemId, 'purchaseDate', $any($event.target).value)" /></label>
+                <label class="field-label">Expiry date<input type="date" [value]="product.expiryDate ?? ''" (change)="updateNewProductField(product.itemId, 'expiryDate', $any($event.target).value || null)" /></label>
+                <label class="field-label">Weight<input type="number" min="0" step="0.001" [value]="product.weight ?? ''" (change)="updateNewProductField(product.itemId, 'weight', $any($event.target).value === '' ? null : +$any($event.target).value)" /></label>
+                <label class="field-label">Cost price<input type="number" min="0" step="0.01" [value]="product.costPrice" (change)="updateNewProductField(product.itemId, 'costPrice', +$any($event.target).value)" /></label>
+                <label class="field-label">MRP<input type="number" min="0" step="0.01" [value]="product.mrp ?? ''" (change)="updateNewProductField(product.itemId, 'mrp', $any($event.target).value === '' ? null : +$any($event.target).value)" /></label>
+                <label class="field-label checkbox-field"><input type="checkbox" [checked]="product.isActive" (change)="updateNewProductField(product.itemId, 'isActive', $any($event.target).checked)" /> Active product</label>
+              </div>
+              <section class="conversion-editor" aria-label="Product unit conversions">
+                <div class="conversion-editor-heading">
+                  <div>
+                    <h4>Unit conversion setup</h4>
+                    <p>Stock is stored in the default metric. Add the exact relationship for each invoice unit.</p>
+                  </div>
+                  <button type="button" class="btn btn-secondary" (click)="addUnitConversion(product.itemId)">Add conversion</button>
+                </div>
+                <div class="conversion-default-row">
+                  <span>Default inventory metric</span>
+                  <strong>{{ product.defaultMetric || 'Not set' }}</strong>
+                </div>
+                @if (product.unitConversions.length > 0) {
+                  <div class="conversion-table-scroll">
+                    <table class="conversion-table">
+                      <thead>
+                        <tr>
+                          <th>From unit</th>
+                          <th>To default metric</th>
+                          <th>Conversion rate</th>
+                          <th>Relationship</th>
+                          <th><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (conversion of product.unitConversions; track $index; let conversionIndex = $index) {
+                          <tr>
+                            <td>
+                              <input class="grid-input" [value]="conversion.fromMetric" (change)="updateUnitConversion(product.itemId, conversionIndex, 'fromMetric', $any($event.target).value)" [attr.aria-label]="'Conversion source unit ' + (conversionIndex + 1)" placeholder="e.g. petti" />
+                            </td>
+                            <td>
+                              <input class="grid-input" [value]="conversion.toMetric" (change)="updateUnitConversion(product.itemId, conversionIndex, 'toMetric', $any($event.target).value)" [attr.aria-label]="'Conversion target unit ' + (conversionIndex + 1)" [placeholder]="product.defaultMetric || 'Default metric'" />
+                            </td>
+                            <td>
+                              <input class="grid-input numeric-input" type="number" min="0.000001" step="0.000001" [value]="conversion.conversionRate" (change)="updateUnitConversion(product.itemId, conversionIndex, 'conversionRate', $any($event.target).value)" [attr.aria-label]="'Conversion rate ' + (conversionIndex + 1)" />
+                            </td>
+                            <td class="conversion-example">
+                              1 {{ conversion.fromMetric || 'unit' }} = {{ formatNumber(conversion.conversionRate) }} {{ conversion.toMetric || product.defaultMetric || 'default units' }}
+                            </td>
+                            <td>
+                              <button type="button" class="text-button conversion-remove" (click)="removeUnitConversion(product.itemId, conversionIndex)" [attr.aria-label]="'Remove conversion ' + (conversionIndex + 1)">Remove</button>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <p class="conversion-empty">No additional unit conversions configured. Add one if the invoice unit differs from the default metric.</p>
+                }
+                @if (product.initialMetric && product.defaultMetric && product.initialMetric.trim().toLowerCase() !== product.defaultMetric.trim().toLowerCase()) {
+                  <p class="conversion-hint">Invoice quantity: {{ formatNumber(product.initialQuantity) }} {{ product.initialMetric }}. Add a conversion from {{ product.initialMetric }} to {{ product.defaultMetric }} before confirming.</p>
+                } @else {
+                  <p class="conversion-hint">Invoice quantity: {{ formatNumber(product.initialQuantity) }} {{ product.initialMetric || product.defaultMetric }}. The initial stock uses the default metric.</p>
+                }
+              </section>
+
+              <div class="margin-editor">
+                <h4>Product margins</h4>
+                <div class="margin-grid">
+                  <label class="field-label">Admin<input type="number" step="0.01" [value]="product.margins.marginAdmin" (change)="updateNewProductField(product.itemId, 'margins', { marginAdmin: +$any($event.target).value, marginSalesman: product.margins.marginSalesman, marginDiamondRetailer: product.margins.marginDiamondRetailer, marginGoldRetailer: product.margins.marginGoldRetailer, marginSilverRetailer: product.margins.marginSilverRetailer, marginCustomer: product.margins.marginCustomer })" /></label>
+                  <label class="field-label">Salesman<input type="number" step="0.01" [value]="product.margins.marginSalesman" (change)="updateNewProductField(product.itemId, 'margins', { marginAdmin: product.margins.marginAdmin, marginSalesman: +$any($event.target).value, marginDiamondRetailer: product.margins.marginDiamondRetailer, marginGoldRetailer: product.margins.marginGoldRetailer, marginSilverRetailer: product.margins.marginSilverRetailer, marginCustomer: product.margins.marginCustomer })" /></label>
+                  <label class="field-label">Diamond retailer<input type="number" step="0.01" [value]="product.margins.marginDiamondRetailer" (change)="updateNewProductField(product.itemId, 'margins', { marginAdmin: product.margins.marginAdmin, marginSalesman: product.margins.marginSalesman, marginDiamondRetailer: +$any($event.target).value, marginGoldRetailer: product.margins.marginGoldRetailer, marginSilverRetailer: product.margins.marginSilverRetailer, marginCustomer: product.margins.marginCustomer })" /></label>
+                  <label class="field-label">Gold retailer<input type="number" step="0.01" [value]="product.margins.marginGoldRetailer" (change)="updateNewProductField(product.itemId, 'margins', { marginAdmin: product.margins.marginAdmin, marginSalesman: product.margins.marginSalesman, marginDiamondRetailer: product.margins.marginDiamondRetailer, marginGoldRetailer: +$any($event.target).value, marginSilverRetailer: product.margins.marginSilverRetailer, marginCustomer: product.margins.marginCustomer })" /></label>
+                  <label class="field-label">Silver retailer<input type="number" step="0.01" [value]="product.margins.marginSilverRetailer" (change)="updateNewProductField(product.itemId, 'margins', { marginAdmin: product.margins.marginAdmin, marginSalesman: product.margins.marginSalesman, marginDiamondRetailer: product.margins.marginDiamondRetailer, marginGoldRetailer: product.margins.marginGoldRetailer, marginSilverRetailer: +$any($event.target).value, marginCustomer: product.margins.marginCustomer })" /></label>
+                  <label class="field-label">Customer<input type="number" step="0.01" [value]="product.margins.marginCustomer" (change)="updateNewProductField(product.itemId, 'margins', { marginAdmin: product.margins.marginAdmin, marginSalesman: product.margins.marginSalesman, marginDiamondRetailer: product.margins.marginDiamondRetailer, marginGoldRetailer: product.margins.marginGoldRetailer, marginSilverRetailer: product.margins.marginSilverRetailer, marginCustomer: +$any($event.target).value })" /></label>
+                </div>
+              </div>
+            }
+            @if (product.validationMessages?.length) {
+              <ul class="validation-list">
+                @for (message of product.validationMessages; track $index) { <li [class.validation-error]="message.severity.toLowerCase() === 'error'">{{ message.message }}</li> }
+              </ul>
+            }
+          </article>
+        }
+      </section>
+    }
+
+    @if (preview()!.validationMessages.length > 0) {
+      <section class="validation-summary">
+        <h3>Validation messages</h3>
+        @for (message of preview()!.validationMessages; track $index) {
+          <p [class.validation-error]="message.severity.toLowerCase() === 'error'">{{ message.message }}</p>
+        }
+      </section>
+    }
+
+    @if (confirmError()) { <div class="alert alert-error" role="alert">{{ confirmError() }}</div> }
+
+    <footer class="approval-footer">
+      <div><strong>Review complete?</strong><p>Inventory changes are saved only after you approve this bill.</p></div>
+      <div class="approval-actions">
+        <button type="button" class="btn btn-secondary" (click)="goBack()" [disabled]="isConfirming()">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="confirmImport()" [disabled]="isConfirming() || isUploading()">
+          @if (isConfirming()) { Approving… } @else { Approve &amp; onboard inventory }
+        </button>
+      </div>
+    </footer>
+  }
+</div>

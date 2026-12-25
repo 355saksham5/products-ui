@@ -1,4 +1,3 @@
-
 <div class="category-products-page">
   <main class="products-content">
 
@@ -36,17 +35,6 @@
             <path d="M20 11a8 8 0 0 0-14.6-4.6L4 8m0-4v4h4M4 13a8 8 0 0 0 14.6 4.6L20 16m0 4v-4h-4" />
           </svg>
           Refresh
-        </button>
-
-        <button
-          type="button"
-          class="upload-bill-button"
-          (click)="openUploadDialog()"
-        >
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M12 15V3m-4 4 4-4 4 4M4 15v5h16v-5" />
-          </svg>
-          Upload Bill
         </button>
 
         <button type="button" class="category-selector" disabled>
@@ -457,15 +445,55 @@
                   </span>
                 </td>
 
-                <td>
-                  <button
-                    type="button"
-                    class="row-action-button"
-                    (click)="openProductDetails(product)"
-                    [attr.aria-label]="'View batches for ' + product.name"
-                  >
-                    ⋯
-                  </button>
+                <td class="product-row-actions">
+                  <div class="product-action-menu" (click)="$event.stopPropagation()">
+                    <button
+                      type="button"
+                      class="product-action-trigger"
+                      (click)="toggleProductActionMenu(product.productId, $event)"
+                      [attr.aria-label]="'More actions for ' + product.name"
+                      [attr.aria-expanded]="openActionMenuProductId() === product.productId"
+                      aria-haspopup="menu"
+                      title="More actions"
+                    >
+                      <span aria-hidden="true">⋮</span>
+                    </button>
+
+                    @if (openActionMenuProductId() === product.productId) {
+                      <div
+                        class="product-action-dropdown"
+                        role="menu"
+                        [style.top.px]="actionMenuPosition().top"
+                        [style.left.px]="actionMenuPosition().left"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          (click)="openEditProduct(product)"
+                        >
+                          <span class="action-menu-icon" aria-hidden="true">✎</span>
+                          Edit Product
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          (click)="openProductDetails(product)"
+                        >
+                          <span class="action-menu-icon" aria-hidden="true">▤</span>
+                          View Batches
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          class="delete-menu-item"
+                          (click)="openDeleteProduct(product)"
+                        >
+                          <span class="action-menu-icon" aria-hidden="true">⌫</span>
+                          Delete Product
+                        </button>
+                      </div>
+                    }
+                  </div>
                 </td>
 
               </tr>
@@ -601,6 +629,83 @@
             </div>
           </div>
 
+          <section class="edit-form-section metric-conversion-section" aria-labelledby="newProductConversionsTitle">
+            <div class="edit-section-heading">
+              <div>
+                <h3 id="newProductConversionsTitle">Unit Conversions</h3>
+                <p>Define product-specific relationships. For example, 1 Petti = 24 Pieces.</p>
+              </div>
+              <button
+                type="button"
+                class="columns-button"
+                (click)="addNewProductConversion()"
+              >
+                + Add Conversion
+              </button>
+            </div>
+
+            @if (newProductUnitConversions().length === 0) {
+              <div class="inventory-empty compact-empty">
+                <p>No unit conversions added. The default unit will continue to work as before.</p>
+              </div>
+            }
+
+            @for (conversion of newProductUnitConversions(); track $index; let i = $index) {
+              <div class="conversion-row">
+                <div class="form-field">
+                  <label [for]="'newConversionFrom' + i">From Unit</label>
+                  <select
+                    [id]="'newConversionFrom' + i"
+                    [value]="conversion.fromMetric"
+                    (change)="onNewProductConversionChange(i, 'fromMetric', $any($event.target).value)"
+                  >
+                    @for (metric of metricOptions; track metric.value) {
+                      <option [value]="metric.value">{{ metric.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label [for]="'newConversionRate' + i">Quantity</label>
+                  <input
+                    [id]="'newConversionRate' + i"
+                    type="number"
+                    min="0.000001"
+                    step="any"
+                    [value]="conversion.conversionRate"
+                    (input)="onNewProductConversionChange(i, 'conversionRate', $any($event.target).value)"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label [for]="'newConversionTo' + i">To Unit</label>
+                  <select
+                    [id]="'newConversionTo' + i"
+                    [value]="conversion.toMetric"
+                    (change)="onNewProductConversionChange(i, 'toMetric', $any($event.target).value)"
+                  >
+                    @for (metric of metricOptions; track metric.value) {
+                      <option [value]="metric.value">{{ metric.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  class="panel-close-button conversion-remove-button"
+                  [attr.aria-label]="'Remove conversion ' + (i + 1)"
+                  (click)="removeNewProductConversion(i)"
+                >
+                  &times;
+                </button>
+
+                <p class="conversion-equation">
+                  1 {{ conversion.fromMetric }} = {{ conversion.conversionRate }} {{ conversion.toMetric }}
+                </p>
+              </div>
+            }
+          </section>
+
           <div class="form-field">
             <label for="reorderQuantity">Reorder Quantity</label>
 
@@ -662,71 +767,309 @@
     </div>
   }
 
-  <!-- UPLOAD BILL DIALOG -->
-  @if (isUploadDialogOpen()) {
-    <div
-      class="dialog-backdrop"
-      (click)="closeUploadDialog()"
-    >
+  <!-- EDIT PRODUCT / INVENTORY DIALOG -->
+  @if (isEditProductOpen()) {
+    <div class="add-product-backdrop">
       <section
-        class="upload-dialog"
+        class="add-product-dialog edit-product-dialog"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="uploadDialogTitle"
+        aria-labelledby="editProductTitle"
         (click)="$event.stopPropagation()"
       >
-
-        <header class="dialog-heading">
+        <header class="add-product-dialog-header">
           <div>
-            <h2 id="uploadDialogTitle">Upload Bill</h2>
-            <p>Select a bill file to continue.</p>
+            <p class="page-eyebrow">PRODUCT MANAGEMENT</p>
+            <h2 id="editProductTitle">Update Product</h2>
+            <p>Edit product details, margins and batch-wise inventory.</p>
           </div>
-
           <button
             type="button"
-            class="dialog-close-button"
-            aria-label="Close dialog"
-            (click)="closeUploadDialog()"
-          >
-            &times;
-          </button>
+            class="panel-close-button"
+            aria-label="Close edit product dialog"
+            [disabled]="isSavingProduct()"
+            (click)="closeEditProduct()"
+          >&times;</button>
         </header>
 
-        <label class="upload-dropzone">
-          <input
-            type="file"
-            accept=".pdf,.jpg,.jpeg,.png"
-            (change)="onBillFileSelected($event)"
-          />
+        @if (isLoadingEditBatches()) {
+          <div class="inventory-loading">
+            <span class="loading-spinner"></span>
+            <p>Loading product batches...</p>
+          </div>
+        }
 
-          <span class="upload-icon" aria-hidden="true">↑</span>
+        <form class="add-product-form" (submit)="$event.preventDefault(); saveProductInventory()">
+          <div class="form-field">
+            <label for="editProductName">Product Name <span>*</span></label>
+            <input
+              id="editProductName"
+              type="text"
+              maxlength="200"
+              required
+              [value]="editProductName()"
+              (input)="onEditProductNameChange($any($event.target).value)"
+            />
+          </div>
 
-          <strong>
-            {{ selectedBillFile()?.name || 'Choose a bill file' }}
-          </strong>
+          <div class="form-field">
+            <label for="editDefaultMetric">Default Unit <span>*</span></label>
+            <select
+              id="editDefaultMetric"
+              [value]="editDefaultMetric()"
+              (change)="onEditDefaultMetricChange($any($event.target).value)"
+            >
+              @for (metric of metricOptions; track metric.value) {
+                <option [value]="metric.value">{{ metric.label }}</option>
+              }
+            </select>
+          </div>
 
-          <span>PDF, JPG or PNG</span>
-        </label>
+          <div class="form-field">
+            <label>Available Units</label>
+            <div class="metric-options">
+              @for (metric of metricOptions; track metric.value) {
+                <label class="metric-option" [class.selected]="isEditMetricSelected(metric.value)">
+                  <input
+                    type="checkbox"
+                    [checked]="isEditMetricSelected(metric.value)"
+                    [disabled]="metric.value === editDefaultMetric()"
+                    (change)="onEditPossibleMetricChange(metric.value, $any($event.target).checked)"
+                  />
+                  <span>{{ metric.label }}</span>
+                </label>
+              }
+            </div>
+          </div>
 
+          <section class="edit-form-section metric-conversion-section" aria-labelledby="editProductConversionsTitle">
+            <div class="edit-section-heading">
+              <div>
+                <h3 id="editProductConversionsTitle">Unit Conversions</h3>
+                <p>Manage product-specific relationships. For example, 1 Petti = 24 Pieces.</p>
+              </div>
+              <button
+                type="button"
+                class="columns-button"
+                (click)="addEditProductConversion()"
+                [disabled]="isLoadingEditBatches() || isSavingProduct()"
+              >
+                + Add Conversion
+              </button>
+            </div>
+
+            @if (isLoadingEditBatches()) {
+              <div class="inventory-empty compact-empty">
+                <p>Loading saved unit conversions...</p>
+              </div>
+            } @else if (editProductUnitConversions().length === 0) {
+              <div class="inventory-empty compact-empty">
+                <p>No unit conversions configured. The default unit will continue to work as before.</p>
+              </div>
+            }
+
+            @for (conversion of editProductUnitConversions(); track $index; let i = $index) {
+              <div class="conversion-row">
+                <div class="form-field">
+                  <label [for]="'editConversionFrom' + i">From Unit</label>
+                  <select
+                    [id]="'editConversionFrom' + i"
+                    [value]="conversion.fromMetric"
+                    (change)="onEditProductConversionChange(i, 'fromMetric', $any($event.target).value)"
+                    [disabled]="isLoadingEditBatches() || isSavingProduct()"
+                  >
+                    @for (metric of metricOptions; track metric.value) {
+                      <option [value]="metric.value">{{ metric.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label [for]="'editConversionRate' + i">Quantity</label>
+                  <input
+                    [id]="'editConversionRate' + i"
+                    type="number"
+                    min="0.000001"
+                    step="any"
+                    [value]="conversion.conversionRate"
+                    (input)="onEditProductConversionChange(i, 'conversionRate', $any($event.target).value)"
+                    [disabled]="isLoadingEditBatches() || isSavingProduct()"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label [for]="'editConversionTo' + i">To Unit</label>
+                  <select
+                    [id]="'editConversionTo' + i"
+                    [value]="conversion.toMetric"
+                    (change)="onEditProductConversionChange(i, 'toMetric', $any($event.target).value)"
+                    [disabled]="isLoadingEditBatches() || isSavingProduct()"
+                  >
+                    @for (metric of metricOptions; track metric.value) {
+                      <option [value]="metric.value">{{ metric.label }}</option>
+                    }
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  class="panel-close-button conversion-remove-button"
+                  [attr.aria-label]="'Remove conversion ' + (i + 1)"
+                  [disabled]="isSavingProduct()"
+                  (click)="removeEditProductConversion(i)"
+                >
+                  &times;
+                </button>
+
+                <p class="conversion-equation">
+                  1 {{ conversion.fromMetric }} = {{ conversion.conversionRate }} {{ conversion.toMetric }}
+                </p>
+              </div>
+            }
+          </section>
+
+          <div class="form-field">
+            <label for="editReorderQuantity">Reorder Quantity</label>
+            <input
+              id="editReorderQuantity"
+              type="number"
+              min="0"
+              step="0.001"
+              [value]="editReorderQuantity()"
+              (input)="onEditReorderQuantityChange($any($event.target).value)"
+            />
+          </div>
+
+          <label class="product-active-toggle">
+            <input
+              type="checkbox"
+              [checked]="editProductIsActive()"
+              (change)="onEditProductActiveChange($any($event.target).checked)"
+            />
+            <span>
+              <strong>Active Product</strong>
+              <small>Make this product available in the inventory.</small>
+            </span>
+          </label>
+
+          <section class="edit-form-section">
+            <div class="edit-section-heading">
+              <div>
+                <h3>Margins</h3>
+                <p>Update percentage margins for each customer category.</p>
+              </div>
+            </div>
+            <div class="edit-margin-grid">
+              <div class="form-field">
+                <label for="editMarginAdmin">Admin (%)</label>
+                <input id="editMarginAdmin" type="number" step="0.01" [value]="editMargins().marginAdmin ?? ''" (input)="onEditMarginChange('marginAdmin', $any($event.target).value)" />
+              </div>
+              <div class="form-field">
+                <label for="editMarginSalesman">Salesman (%)</label>
+                <input id="editMarginSalesman" type="number" step="0.01" [value]="editMargins().marginSalesman ?? ''" (input)="onEditMarginChange('marginSalesman', $any($event.target).value)" />
+              </div>
+              <div class="form-field">
+                <label for="editMarginDiamond">Diamond Retailer (%)</label>
+                <input id="editMarginDiamond" type="number" step="0.01" [value]="editMargins().marginDiamondRetailer ?? ''" (input)="onEditMarginChange('marginDiamondRetailer', $any($event.target).value)" />
+              </div>
+              <div class="form-field">
+                <label for="editMarginGold">Gold Retailer (%)</label>
+                <input id="editMarginGold" type="number" step="0.01" [value]="editMargins().marginGoldRetailer ?? ''" (input)="onEditMarginChange('marginGoldRetailer', $any($event.target).value)" />
+              </div>
+              <div class="form-field">
+                <label for="editMarginSilver">Silver Retailer (%)</label>
+                <input id="editMarginSilver" type="number" step="0.01" [value]="editMargins().marginSilverRetailer ?? ''" (input)="onEditMarginChange('marginSilverRetailer', $any($event.target).value)" />
+              </div>
+              <div class="form-field">
+                <label for="editMarginCustomer">Customer (%)</label>
+                <input id="editMarginCustomer" type="number" step="0.01" [value]="editMargins().marginCustomer ?? ''" (input)="onEditMarginChange('marginCustomer', $any($event.target).value)" />
+              </div>
+            </div>
+          </section>
+
+          <section class="edit-form-section">
+            <div class="edit-section-heading">
+              <div>
+                <h3>Batch-wise Inventory</h3>
+                <p>Update existing batches or add a new batch. Stock quantities are tracked separately.</p>
+              </div>
+              <button type="button" class="columns-button" (click)="addEditBatch()" [disabled]="isLoadingEditBatches()">+ Add Batch</button>
+            </div>
+
+            @if (!isLoadingEditBatches() && editBatches().length === 0) {
+              <div class="inventory-empty compact-empty">
+                <h3>No batches available</h3>
+                <p>Add a batch to record purchase, pricing and stock details.</p>
+              </div>
+            }
+
+            @for (batch of editBatches(); track batch.batchId ?? $index; let i = $index) {
+              <article class="edit-batch-card">
+                <div class="edit-batch-heading">
+                  <strong>{{ batch.batchId ? 'Batch ' + (i + 1) : 'New Batch ' + (i + 1) }}</strong>
+                  <span>{{ batch.batchId ? 'Existing batch' : 'Not saved yet' }}</span>
+                </div>
+                <div class="edit-batch-grid">
+                  <div class="form-field">
+                    <label [for]="'batchPurchaseDate' + i">Purchase Date *</label>
+                    <input [id]="'batchPurchaseDate' + i" type="date" [value]="batch.purchaseDate" (input)="onEditBatchDateChange(i, 'purchaseDate', $any($event.target).value)" />
+                  </div>
+                  <div class="form-field">
+                    <label [for]="'batchExpiryDate' + i">Expiry Date</label>
+                    <input [id]="'batchExpiryDate' + i" type="date" [value]="batch.expiryDate ?? ''" (input)="onEditBatchDateChange(i, 'expiryDate', $any($event.target).value)" />
+                  </div>
+                  <div class="form-field">
+                    <label [for]="'batchWeight' + i">Weight</label>
+                    <input [id]="'batchWeight' + i" type="number" min="0" step="0.001" [value]="batch.weight" (input)="onEditBatchNumberChange(i, 'weight', $any($event.target).value)" />
+                  </div>
+                  <div class="form-field">
+                    <label [for]="'batchMrp' + i">MRP (₹)</label>
+                    <input [id]="'batchMrp' + i" type="number" min="0" step="0.01" [value]="batch.mrp" (input)="onEditBatchNumberChange(i, 'mrp', $any($event.target).value)" />
+                  </div>
+                  <div class="form-field">
+                    <label [for]="'batchCost' + i">Cost Price (₹)</label>
+                    <input [id]="'batchCost' + i" type="number" min="0" step="0.01" [value]="batch.costPrice" (input)="onEditBatchNumberChange(i, 'costPrice', $any($event.target).value)" />
+                  </div>
+                  <div class="form-field">
+                    <label [for]="'batchQuantity' + i">Available Quantity</label>
+                    <input [id]="'batchQuantity' + i" type="number" min="0" step="0.001" [value]="batch.availableQuantity" (input)="onEditBatchNumberChange(i, 'availableQuantity', $any($event.target).value)" />
+                  </div>
+                </div>
+              </article>
+            }
+          </section>
+
+          @if (editProductError()) {
+            <div class="inventory-notice inventory-error" role="alert">{{ editProductError() }}</div>
+          }
+
+          <footer class="add-product-dialog-footer">
+            <button type="button" class="cancel-product-button" [disabled]="isSavingProduct()" (click)="closeEditProduct()">Cancel</button>
+            <button type="submit" class="save-product-button" [disabled]="isSavingProduct() || isLoadingEditBatches()">
+              @if (isSavingProduct()) { <span class="button-spinner"></span> Saving... } @else { Save Changes }
+            </button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  }
+
+  <!-- DELETE PRODUCT CONFIRMATION -->
+  @if (productPendingDelete()) {
+    <div class="add-product-backdrop" (click)="cancelDeleteProduct()">
+      <section class="delete-product-dialog" role="alertdialog" aria-modal="true" aria-labelledby="deleteProductTitle" (click)="$event.stopPropagation()">
+        <div class="delete-product-icon" aria-hidden="true">!</div>
+        <h2 id="deleteProductTitle">Delete Product?</h2>
+        <p>Are you sure you want to delete <strong>{{ productPendingDelete()?.name }}</strong>? This product will be marked inactive. Existing batch and stock history will be retained.</p>
+        @if (deleteProductError()) {
+          <div class="inventory-notice inventory-error" role="alert">{{ deleteProductError() }}</div>
+        }
         <div class="dialog-actions">
-          <button
-            type="button"
-            class="cancel-button"
-            (click)="closeUploadDialog()"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="button"
-            class="create-category-button"
-            [disabled]="!selectedBillFile()"
-            (click)="finishBillSelection()"
-          >
-            Done
+          <button type="button" class="cancel-product-button" [disabled]="isDeletingProduct()" (click)="cancelDeleteProduct()">Cancel</button>
+          <button type="button" class="delete-confirm-button" [disabled]="isDeletingProduct()" (click)="confirmDeleteProduct()">
+            @if (isDeletingProduct()) { <span class="button-spinner"></span> Deleting... } @else { Delete Product }
           </button>
         </div>
-
       </section>
     </div>
   }

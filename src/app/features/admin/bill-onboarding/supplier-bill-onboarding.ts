@@ -1,0 +1,1012 @@
+import {
+  Component,
+  OnDestroy,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Subject, finalize, takeUntil } from 'rxjs';
+
+import { BillImportService } from '../../../core/services/bill-import.service';
+import {
+  Category,
+  CategoryService,
+} from '../../../core/services/category.service';
+
+import {
+  BillImportExistingBatch,
+  BillImportInvoiceLine,
+  BillImportNewProduct,
+  BillImportPreview,
+  ConfirmBillImportRequest,
+  ProductUnitConversion,
+} from '../../../core/models/bill-import.models';
+
+type PreviewTab = 'all' | 'existing' | 'new';
+
+type ProductResolution = 'ExistingProduct' | 'NewProduct';
+
+type EditableInvoiceField =
+  | 'productName'
+  | 'quantity'
+  | 'unit'
+  | 'purchaseDate'
+  | 'expiryDate'
+  | 'weight'
+  | 'mrp'
+  | 'costPrice';
+
+@Component({
+  selector: 'app-supplier-bill-onboarding',
+  standalone: true,
+  imports: [CommonModule],
+  templateUrl: './supplier-bill-onboarding.html',
+  styleUrl: './supplier-bill-onboarding.css',
+})
+export class SupplierBillOnboardingComponent
+  implements OnInit, OnDestroy
+{
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly billImportService = inject(BillImportService);
+  private readonly categoryService = inject(CategoryService);
+
+  private readonly destroy$ = new Subject<void>();
+
+  // --------------------------------------------------
+  // PAGE STATE
+  // --------------------------------------------------
+
+  protected readonly isUploading = signal(false);
+  protected readonly isConfirming = signal(false);
+
+  protected readonly selectedFile = signal<File | null>(null);
+  protected readonly preview = signal<BillImportPreview | null>(null);
+
+  protected readonly activeTab = signal<PreviewTab>('all');
+  protected readonly expandedBatchItemId = signal<string | null>(null);
+
+  protected readonly uploadError = signal('');
+  protected readonly confirmError = signal('');
+  protected readonly successMessage = signal('');
+
+  protected readonly categories = signal<Category[]>([]);
+  protected readonly categoriesLoading = signal(false);
+
+  protected readonly resolutions = signal<
+    Record<string, ProductResolution>
+  >({});
+
+  protected readonly selectedProducts = signal<Record<string, string>>({});
+
+  protected readonly searchTerm = signal('');
+
+  // --------------------------------------------------
+  // COMPUTED SUMMARY
+  // --------------------------------------------------
+
+  protected readonly totalItems = computed(
+    () => this.preview()?.summary.totalInvoiceItems ?? 0
+  );
+
+  protected readonly existingProductCount = computed(
+    () => this.preview()?.summary.existingProducts ?? 0
+  );
+
+  protected readonly newProductCount = computed(
+    () => this.preview()?.summary.newProducts ?? 0
+  );
+
+  protected readonly reviewCount = computed(
+    () => this.preview()?.summary.itemsNeedingReview ?? 0
+  );
+
+  protected readonly filteredInvoiceLines = computed(() => {
+    const preview = this.preview();
+
+    if (!preview) {
+      return [];
+    }
+
+    const search = this.searchTerm().trim().toLowerCase();
+
+    let lines = preview.invoiceLines;
+
+    if (this.activeTab() === 'existing') {
+      const existingLineNumbers = new Set(
+        preview.existingProducts.flatMap((product) =>
+          product.batches.map((batch) => batch.invoiceLineNumber)
+        )
+      );
+
+      lines = lines.filter((line) =>
+        existingLineNumbers.has(line.lineNumber)
+      );
+    }
+
+    if (this.activeTab() === 'new') {
+      const newLineNumbers = new Set(
+        preview.newProducts.map((product) => product.invoiceLineNumber)
+      );
+
+      lines = lines.filter((line) =>
+        newLineNumbers.has(line.lineNumber)
+      );
+    }
+
+    if (search) {
+      lines = lines.filter((line) =>
+        line.productName.toLowerCase().includes(search)
+      );
+    }
+
+    return lines;
+  });
+
+  // --------------------------------------------------
+  // INITIALIZATION
+  // --------------------------------------------------
+
+  ngOnInit(): void {
+    this.loadCategories();
+
+    const importId = this.route.snapshot.queryParamMap.get('importId');
+
+    if (importId) {
+      this.loadExistingPreview(importId);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+  }
+
+  // --------------------------------------------------
+  // CATEGORY DATA
+  // --------------------------------------------------
+
+  private loadCategories(): void {
+    this.categoriesLoading.set(true);
+
+    this.categoryService
+      .getCategories()
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => this.categoriesLoading.set(false))
+      )
+      .subscribe({
+        next: (categories) => {
+          this.categories.set(
+            (categories ?? []).filter((category) => category.isActive !== false)
+          );
+        },
+        error: (error: unknown) => {
+          console.error('Unable to load categories:', error);
+        },
+      });
+  }
+
+  // --------------------------------------------------
+  // FILE UPLOAD
+  // --------------------------------------------------
+
+  protected onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+
+    this.uploadError.set('');
+
+    if (!file) {
+      this.selectedFile.set(null);
+      return;
+    }
+
+    const allowedTypes = [
+      'application/pdf',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      this.uploadError.set(
+        'Please upload a PDF, JPG, PNG or WebP invoice.'
+      );
+      input.value = '';
+      this.selectedFile.set(null);
+      return;
+    }
+
+    const maximumSize = 10 * 1024 * 1024;
+
+    if (file.size > maximumSize) {
+      this.uploadError.set('The invoice file must not exceed 10 MB.');
+      input.value = '';
+      this.selectedFile.set(null);
+      return;
+    }
+
+    this.selectedFile.set(file);
+  }
+
+  protected removeSelectedFile(): void {
+    if (this.isUploading()) {
+      return;
+    }
+
+    this.selectedFile.set(null);
+    this.uploadError.set('');
+  }
+
+  protected uploadAndGeneratePreview(): void {
+    const file = this.selectedFile();
+
+    if (!file || this.isUploading()) {
+      return;
+    }
+
+    this.uploadError.set('');
+    this.successMessage.set('');
+    this.isUploading.set(true);
+
+    this.billImportService
+      .createPreview(file)
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => this.isUploading.set(false))
+      )
+      .subscribe({
+        next: (response) => {
+          if (!response?.success || !response.data) {
+            this.uploadError.set(
+              response?.message || 'Unable to generate the invoice preview.'
+            );
+            return;
+          }
+
+          this.setPreview(response.data);
+          this.selectedFile.set(null);
+
+          void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: {
+              importId: response.data.importId,
+            },
+            queryParamsHandling: 'merge',
+            replaceUrl: true,
+          });
+        },
+        error: (error: unknown) => {
+          console.error('Bill preview generation failed:', error);
+
+          this.uploadError.set(
+            this.getErrorMessage(
+              error,
+              'Unable to process this invoice. Please try again.'
+            )
+          );
+        },
+      });
+  }
+
+  // --------------------------------------------------
+  // LOAD EXISTING PREVIEW
+  // --------------------------------------------------
+
+  private loadExistingPreview(importId: string): void {
+    this.isUploading.set(true);
+    this.uploadError.set('');
+
+    this.billImportService
+      .getPreview(importId)
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => this.isUploading.set(false))
+      )
+      .subscribe({
+        next: (response) => {
+          if (!response?.success || !response.data) {
+            this.uploadError.set(
+              response?.message || 'Unable to retrieve the saved preview.'
+            );
+            return;
+          }
+
+          this.setPreview(response.data);
+        },
+        error: (error: unknown) => {
+          console.error('Unable to retrieve bill preview:', error);
+
+          this.uploadError.set(
+            this.getErrorMessage(
+              error,
+              'Unable to retrieve the invoice preview.'
+            )
+          );
+        },
+      });
+  }
+
+  private setPreview(preview: BillImportPreview): void {
+    // Use the browser's local calendar date to avoid UTC date shifts.
+    const today = this.getTodayDate();
+
+    // A missing invoice purchase date defaults to today. Keep the invoice
+    // grid and the corresponding batch/product review in sync.
+    const invoiceLines = preview.invoiceLines.map((line) => ({
+      ...line,
+      purchaseDate: line.purchaseDate || today,
+    }));
+
+    const purchaseDateByLine = new Map(
+      invoiceLines.map((line) => [line.lineNumber, line.purchaseDate])
+    );
+
+    const existingProducts = preview.existingProducts.map((product) => ({
+      ...product,
+      batches: product.batches.map((batch) => ({
+        ...batch,
+        invoicePurchaseDate:
+          batch.invoicePurchaseDate ||
+          purchaseDateByLine.get(batch.invoiceLineNumber) ||
+          today,
+      })),
+    }));
+
+    const newProducts = preview.newProducts.map((product) => ({
+      ...product,
+      purchaseDate:
+        product.purchaseDate ||
+        purchaseDateByLine.get(product.invoiceLineNumber) ||
+        today,
+    }));
+
+    this.preview.set({
+      ...preview,
+      invoiceLines,
+      existingProducts,
+      newProducts,
+    });
+
+    this.activeTab.set('all');
+    this.expandedBatchItemId.set(null);
+    this.confirmError.set('');
+    this.resolutions.set({});
+    this.selectedProducts.set({});
+  }
+
+  private getTodayDate(): string {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+  }
+
+  // --------------------------------------------------
+  // SPREADSHEET EDITING
+  // --------------------------------------------------
+
+  protected updateInvoiceField(
+    lineNumber: number,
+    field: EditableInvoiceField,
+    rawValue: string
+  ): void {
+    const preview = this.preview();
+
+    if (!preview) {
+      return;
+    }
+
+    const numericFields: EditableInvoiceField[] = [
+      'quantity',
+      'weight',
+      'mrp',
+      'costPrice',
+    ];
+
+    let value: string | number | null = rawValue;
+
+    if (numericFields.includes(field)) {
+      if (rawValue.trim() === '') {
+        value = null;
+      } else {
+        const parsed = Number(rawValue);
+
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          return;
+        }
+
+        value = parsed;
+      }
+    } else if (field === 'purchaseDate' || field === 'expiryDate') {
+      value = rawValue.trim() || null;
+    } else {
+      value = rawValue.trim();
+    }
+
+    if (field === 'productName' && !String(value).trim()) {
+      return;
+    }
+
+    const updatedLines = preview.invoiceLines.map((line) =>
+      line.lineNumber === lineNumber
+        ? { ...line, [field]: value } as BillImportInvoiceLine
+        : line
+    );
+
+    const editedLine = updatedLines.find(
+      (line) => line.lineNumber === lineNumber
+    );
+
+    if (!editedLine) {
+      return;
+    }
+
+    const updatedExistingProducts = preview.existingProducts.map((product) => ({
+      ...product,
+      batches: product.batches.map((batch) =>
+        batch.invoiceLineNumber === lineNumber
+          ? this.updateBatchFromInvoiceLine(batch, editedLine)
+          : batch
+      ),
+    }));
+
+    const updatedNewProducts = preview.newProducts.map((product) =>
+      product.invoiceLineNumber === lineNumber
+        ? this.updateNewProductFromInvoiceLine(product, editedLine)
+        : product
+    );
+
+    this.preview.set({
+      ...preview,
+      invoiceLines: updatedLines,
+      existingProducts: updatedExistingProducts,
+      newProducts: updatedNewProducts,
+    });
+
+    this.confirmError.set('');
+  }
+
+  private updateBatchFromInvoiceLine(
+    batch: BillImportExistingBatch,
+    line: BillImportInvoiceLine
+  ): BillImportExistingBatch {
+    return {
+      ...batch,
+      invoiceProductName: line.productName,
+      invoiceQuantity: line.quantity,
+      invoiceMetric: line.unit,
+      // Stock impact is calculated by the backend using the product's saved conversion graph.
+      // Never add an invoice-unit quantity directly to default-unit stock in the browser.
+      afterStockQuantity: batch.afterStockQuantity,
+      invoicePurchaseDate: line.purchaseDate,
+      invoiceExpiryDate: line.expiryDate,
+      invoiceWeight: line.weight,
+      invoiceMrp: line.mrp,
+      invoiceCostPrice: line.costPrice,
+    };
+  }
+
+  private updateNewProductFromInvoiceLine(
+    product: BillImportNewProduct,
+    line: BillImportInvoiceLine
+  ): BillImportNewProduct {
+    return {
+      ...product,
+      extractedProductName: line.productName,
+      initialQuantity: line.quantity,
+      initialMetric: line.unit ?? product.initialMetric,
+      purchaseDate: line.purchaseDate,
+      expiryDate: line.expiryDate,
+      weight: line.weight,
+      mrp: line.mrp,
+      costPrice: line.costPrice ?? product.costPrice,
+    };
+  }
+
+  // --------------------------------------------------
+  // PRODUCT RESOLUTION
+  // --------------------------------------------------
+
+  protected setResolution(
+    itemId: string,
+    resolution: ProductResolution
+  ): void {
+    this.resolutions.update((current) => ({
+      ...current,
+      [itemId]: resolution,
+    }));
+
+    this.confirmError.set('');
+  }
+
+  protected getResolution(itemId: string): ProductResolution | null {
+    return this.resolutions()[itemId] ?? null;
+  }
+
+  protected setSelectedProduct(itemId: string, productId: string): void {
+    this.selectedProducts.update((current) => ({
+      ...current,
+      [itemId]: productId,
+    }));
+
+    this.confirmError.set('');
+  }
+
+  protected getSelectedProduct(itemId: string): string {
+    return this.selectedProducts()[itemId] ?? '';
+  }
+
+  protected onPossibleMetricsChange(itemId: string, rawValue: string): void {
+    const possibleMetrics = rawValue
+      .split(',')
+      .map((metric) => metric.trim())
+      .filter((metric) => metric.length > 0);
+
+    this.updateNewProductField(itemId, 'possibleMetrics', possibleMetrics);
+  }
+
+  protected addUnitConversion(itemId: string): void {
+    const product = this.preview()?.newProducts.find(
+      (item) => item.itemId === itemId
+    );
+
+    if (!product) {
+      return;
+    }
+
+    const conversions: ProductUnitConversion[] = [
+      ...(product.unitConversions ?? []),
+      {
+        fromMetric: '',
+        toMetric: product.defaultMetric?.trim() ?? '',
+        conversionRate: 0,
+      },
+    ];
+
+    this.updateNewProductField(itemId, 'unitConversions', conversions);
+  }
+
+  protected removeUnitConversion(itemId: string, index: number): void {
+    const product = this.preview()?.newProducts.find(
+      (item) => item.itemId === itemId
+    );
+
+    if (!product) {
+      return;
+    }
+
+    const conversions = (product.unitConversions ?? []).filter(
+      (_, conversionIndex) => conversionIndex !== index
+    );
+
+    this.updateNewProductField(itemId, 'unitConversions', conversions);
+  }
+
+  protected updateUnitConversion(
+    itemId: string,
+    index: number,
+    field: keyof ProductUnitConversion,
+    rawValue: string
+  ): void {
+    const product = this.preview()?.newProducts.find(
+      (item) => item.itemId === itemId
+    );
+
+    if (!product) {
+      return;
+    }
+
+    const conversions = [...(product.unitConversions ?? [])];
+    const current = conversions[index];
+
+    if (!current) {
+      return;
+    }
+
+    let value: string | number = rawValue.trim();
+
+    if (field === 'conversionRate') {
+      const parsed = Number(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        return;
+      }
+      value = parsed;
+    }
+
+    conversions[index] = {
+      ...current,
+      [field]: value,
+    } as ProductUnitConversion;
+
+    this.updateNewProductField(itemId, 'unitConversions', conversions);
+  }
+
+  protected updateNewProductField<K extends keyof BillImportNewProduct>(
+    itemId: string,
+    field: K,
+    value: BillImportNewProduct[K]
+  ): void {
+    const preview = this.preview();
+
+    if (!preview) {
+      return;
+    }
+
+    this.preview.set({
+      ...preview,
+      newProducts: preview.newProducts.map((product) =>
+        product.itemId === itemId
+          ? { ...product, [field]: value }
+          : product
+      ),
+    });
+
+    this.confirmError.set('');
+  }
+
+  // --------------------------------------------------
+  // EXPANDED PRODUCT DETAILS
+  // --------------------------------------------------
+
+  protected toggleBatchDetails(itemId: string): void {
+    this.expandedBatchItemId.update((current) =>
+      current === itemId ? null : itemId
+    );
+  }
+
+  protected isBatchExpanded(itemId: string): boolean {
+    return this.expandedBatchItemId() === itemId;
+  }
+
+  // --------------------------------------------------
+  // FINAL VALIDATION
+  // --------------------------------------------------
+
+  private validateBeforeConfirmation(
+    preview: BillImportPreview
+  ): string | null {
+    for (const product of preview.existingProducts) {
+      for (const batch of product.batches) {
+        if (!Number.isFinite(batch.invoiceQuantity) || batch.invoiceQuantity <= 0) {
+          return `Enter a valid quantity for invoice line ${batch.invoiceLineNumber}.`;
+        }
+
+        if (!batch.invoiceMetric?.trim()) {
+          return `Specify the invoice unit for line ${batch.invoiceLineNumber}.`;
+        }
+
+          if (batch.invoiceMrp == null || batch.invoiceMrp <= 0) {
+          return `Enter a valid MRP for invoice line ${batch.invoiceLineNumber}.`;
+        }
+
+        if (batch.invoiceCostPrice == null || batch.invoiceCostPrice <= 0) {
+          return `Enter a valid cost price for invoice line ${batch.invoiceLineNumber}.`;
+        }
+      }
+    }
+
+    for (const product of preview.newProducts) {
+      const resolution = this.getResolution(product.itemId);
+
+      if (!resolution) {
+        return `Choose how to handle "${product.extractedProductName}".`;
+      }
+
+      if (resolution === 'ExistingProduct') {
+        if (!this.getSelectedProduct(product.itemId)) {
+          return `Select an existing product for "${product.extractedProductName}".`;
+        }
+
+        // Product setup fields are not required when importing into an
+        // existing inventory product. The invoice's critical batch values
+        // are still validated below.
+        if (!Number.isFinite(product.initialQuantity) || product.initialQuantity <= 0) {
+          return `Enter a valid quantity for "${product.extractedProductName}".`;
+        }
+
+        if (!product.initialMetric?.trim()) {
+          return `Specify the invoice unit for "${product.extractedProductName}".`;
+        }
+
+        if (product.mrp == null || !Number.isFinite(product.mrp) || product.mrp <= 0) {
+          return `Enter a valid MRP for "${product.extractedProductName}".`;
+        }
+
+        if (!Number.isFinite(product.costPrice) || product.costPrice <= 0) {
+          return `Enter a valid cost price for "${product.extractedProductName}".`;
+        }
+
+        continue;
+      }
+
+      // Setup fields are required only when creating a new inventory product.
+      if (!product.productName.trim()) {
+        return 'Enter a product name for every new product.';
+      }
+
+      if (!product.categoryId) {
+        return `Select a category for "${product.productName}".`;
+      }
+
+      if (!product.defaultMetric.trim()) {
+        return `Select a default metric for "${product.productName}".`;
+      }
+
+      const defaultMetric = product.defaultMetric.trim().toLowerCase();
+      const configuredMetrics = new Set(
+        (product.possibleMetrics ?? []).map((metric) => metric.trim().toLowerCase())
+      );
+      configuredMetrics.add(defaultMetric);
+
+      const conversionRows = product.unitConversions ?? [];
+      for (const conversion of conversionRows) {
+        if (!conversion.fromMetric.trim() || !conversion.toMetric.trim()) {
+          return `Complete both units for every conversion of "${product.productName}".`;
+        }
+
+        if (!Number.isFinite(conversion.conversionRate) || conversion.conversionRate <= 0) {
+          return `Enter a conversion rate greater than zero for "${product.productName}".`;
+        }
+
+        if (conversion.toMetric.trim().toLowerCase() !== defaultMetric) {
+          return `Every additional unit must convert directly to the default metric "${product.defaultMetric}" for "${product.productName}".`;
+        }
+      }
+
+      const conversionSources = new Set(
+        conversionRows.map((conversion) => conversion.fromMetric.trim().toLowerCase())
+      );
+      const invoiceMetric = product.initialMetric.trim().toLowerCase();
+
+      if (invoiceMetric !== defaultMetric && !conversionSources.has(invoiceMetric)) {
+        return `Add a conversion from invoice unit "${product.initialMetric}" to "${product.defaultMetric}" for "${product.productName}".`;
+      }
+
+      for (const metric of configuredMetrics) {
+        if (metric === defaultMetric) {
+          continue;
+        }
+
+        if (!conversionSources.has(metric)) {
+          return `Add a conversion starting from "${metric}" for "${product.productName}".`;
+        }
+      }
+
+      if (!Number.isFinite(product.initialQuantity) || product.initialQuantity <= 0) {
+        return `Enter a valid quantity for "${product.productName}".`;
+      }
+
+      if (!product.initialMetric?.trim()) {
+        return `Specify the invoice unit for "${product.productName}".`;
+      }
+
+      if (product.mrp == null || !Number.isFinite(product.mrp) || product.mrp <= 0) {
+        return `Enter a valid MRP for "${product.productName}".`;
+      }
+
+      if (!Number.isFinite(product.costPrice) || product.costPrice <= 0) {
+        return `Enter a valid cost price for "${product.productName}".`;
+      }
+    }
+
+    if (preview.validationMessages.some(
+      (message) => message.severity.toLowerCase() === 'error'
+    )) {
+      return 'Resolve all invoice validation errors before approval.';
+    }
+
+    return null;
+  }
+
+  // --------------------------------------------------
+  // CONFIRM IMPORT
+  // --------------------------------------------------
+
+  protected confirmImport(): void {
+    const preview = this.preview();
+
+    if (!preview || this.isConfirming()) {
+      return;
+    }
+
+    this.confirmError.set('');
+
+    const validationError = this.validateBeforeConfirmation(preview);
+
+    if (validationError) {
+      this.confirmError.set(validationError);
+      return;
+    }
+
+    const request: ConfirmBillImportRequest = {
+      importId: preview.importId,
+
+      existingProducts: preview.existingProducts.map((product) => ({
+        itemId: product.itemId,
+        productId: product.productId,
+
+        // Existing product margins are never modified by bill onboarding.
+        margins: null,
+
+        batches: product.batches.map((batch) => ({
+          itemId: batch.itemId,
+
+          // Existing batches are never updated. Backend creates a new batch.
+          existingBatchId: null,
+
+          invoiceQuantity: batch.invoiceQuantity,
+          invoiceMetric: batch.invoiceMetric || '',
+          purchaseDate: batch.invoicePurchaseDate,
+          expiryDate: batch.invoiceExpiryDate,
+          weight: batch.invoiceWeight,
+          mrp: batch.invoiceMrp!,
+          costPrice: batch.invoiceCostPrice!,
+
+          batchRowVersion: batch.batchRowVersion,
+          stockRowVersion: batch.stockRowVersion,
+        })),
+      })),
+
+      newProducts: preview.newProducts.map((product) => {
+        const resolution = this.getResolution(product.itemId)!;
+
+        return {
+          itemId: product.itemId,
+          resolution,
+          selectedProductId:
+            resolution === 'ExistingProduct'
+              ? this.getSelectedProduct(product.itemId)
+              : null,
+
+          productName: product.productName,
+          defaultMetric: product.defaultMetric,
+          possibleMetrics: product.possibleMetrics?.length
+            ? product.possibleMetrics
+            : [product.defaultMetric],
+
+          categoryId: product.categoryId ?? '',
+          reorderQuantity: product.reorderQuantity,
+          isActive: product.isActive,
+
+          initialQuantity: product.initialQuantity,
+          initialMetric: product.initialMetric || product.defaultMetric,
+          unitConversions: product.unitConversions ?? [],
+          purchaseDate: product.purchaseDate ?? null,
+          expiryDate: product.expiryDate,
+          weight: product.weight,
+          mrp: product.mrp!,
+          costPrice: product.costPrice,
+          margins: product.margins,
+        };
+      }),
+    };
+
+    this.isConfirming.set(true);
+
+    this.billImportService
+      .confirmImport(preview.importId, request)
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => this.isConfirming.set(false))
+      )
+      .subscribe({
+        next: (response) => {
+          if (!response?.success) {
+            this.confirmError.set(
+              response?.message || 'Unable to approve this supplier bill.'
+            );
+            return;
+          }
+
+          this.successMessage.set(
+            'Supplier bill successfully onboarded into inventory.'
+          );
+
+          this.preview.set(null);
+          this.selectedFile.set(null);
+
+          void this.router.navigate(['/admin/inventory']);
+        },
+        error: (error: unknown) => {
+          console.error('Supplier bill confirmation failed:', error);
+
+          this.confirmError.set(
+            this.getErrorMessage(
+              error,
+              'Unable to approve this supplier bill. Please review and try again.'
+            )
+          );
+        },
+      });
+  }
+
+  // --------------------------------------------------
+  // NAVIGATION
+  // --------------------------------------------------
+
+  protected goBack(): void {
+    if (this.isUploading() || this.isConfirming()) {
+      return;
+    }
+
+    void this.router.navigate(['/admin/inventory']);
+  }
+
+  // --------------------------------------------------
+  // DISPLAY HELPERS
+  // --------------------------------------------------
+
+  protected formatConfidence(value: number | null | undefined): string {
+    if (value == null || !Number.isFinite(Number(value))) {
+      return 'Not available';
+    }
+
+    return `${Math.round(Number(value) * 100)}%`;
+  }
+
+  protected formatNumber(value: number | null | undefined): string {
+    if (value == null || !Number.isFinite(Number(value))) {
+      return '—';
+    }
+
+    return new Intl.NumberFormat('en-IN', {
+      maximumFractionDigits: 3,
+    }).format(Number(value));
+  }
+
+  protected formatCurrency(value: number | null | undefined): string {
+    if (value == null || !Number.isFinite(Number(value))) {
+      return '—';
+    }
+
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Number(value));
+  }
+
+  protected getFileSize(file: File): string {
+    if (file.size < 1024 * 1024) {
+      return `${(file.size / 1024).toFixed(1)} KB`;
+    }
+
+    return `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  protected getErrorMessage(
+    error: unknown,
+    fallback: string
+  ): string {
+    if (error instanceof HttpErrorResponse) {
+      const body = error.error;
+
+      if (typeof body === 'string' && body.trim()) {
+        return body;
+      }
+
+      if (body?.message) {
+        return body.message;
+      }
+
+      if (body?.title) {
+        return body.title;
+      }
+    }
+
+    if (error instanceof Error && error.message) {
+      return error.message;
+    }
+
+    return fallback;
+  }
+}

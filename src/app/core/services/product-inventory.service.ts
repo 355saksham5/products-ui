@@ -4,10 +4,6 @@ import { Observable } from 'rxjs';
 
 import { SITE_CONFIG } from '../config/site.config';
 
-// ==========================================
-// PRODUCT INVENTORY MODELS
-// ==========================================
-
 export interface ProductMargins {
   marginAdmin: number | null;
   marginSalesman: number | null;
@@ -23,6 +19,7 @@ export interface ProductInventory {
   name: string;
   imagePath: string | null;
   defaultMetric: string;
+  possibleMetrics: string[];
   reorderQuantity: number;
   productSaleTillDate: number;
   availableQuantity: number;
@@ -42,11 +39,8 @@ export interface ProductBatchInventory {
   costPrice: number;
   availableQuantity: number;
   rowVersion: string;
+  stockRowVersion: string | null;
 }
-
-// ==========================================
-// SERVICE
-// ==========================================
 
 @Injectable({
   providedIn: 'root',
@@ -57,16 +51,6 @@ export class ProductInventoryService {
   private readonly apiUrl =
     `${SITE_CONFIG.api.baseUrl.replace(/\/+$/, '')}${SITE_CONFIG.api.categories.replace(/\/Category\/?$/, '')}`;
 
-  // ==========================================
-  // CATEGORY INVENTORY
-  // ==========================================
-
-  /**
-   * Retrieves products belonging to a category.
-   *
-   * Available quantity is aggregated across batches.
-   * MRP and cost price come from the oldest purchased batch.
-   */
   getCategoryInventory(
     categoryId: string
   ): Observable<ProductInventory[]> {
@@ -77,13 +61,6 @@ export class ProductInventoryService {
     );
   }
 
-  // ==========================================
-  // PRODUCT BATCH DETAILS
-  // ==========================================
-
-  /**
-   * Retrieves all batches belonging to a product.
-   */
   getProductBatches(
     productId: string
   ): Observable<ProductBatchInventory[]> {
