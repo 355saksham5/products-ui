@@ -48,14 +48,14 @@
         >
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path
-              d="M12 16V4M7 9L12 4L17 9M5 15V20H19V15"
+              d="M12 15V3m-4 4 4-4 4 4M4 15v5h16v-5"
               stroke="currentColor"
               stroke-width="1.8"
               stroke-linecap="round"
               stroke-linejoin="round"
             />
           </svg>
-          <span>Upload Bill</span>
+          Upload Bill
         </button>
       </header>
 
@@ -500,76 +500,6 @@
           </div>
         </div>
       }
-
-      <!-- Upload Bill Dialog -->
-      @if (isUploadDialogOpen()) {
-        <div
-          class="dialog-backdrop"
-          (click)="closeUploadDialog()"
-        >
-          <div
-            class="upload-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="uploadDialogTitle"
-            (click)="$event.stopPropagation()"
-          >
-
-            <div class="dialog-heading">
-              <div>
-                <h2 id="uploadDialogTitle">Upload Bill</h2>
-                <p>Select a bill file to continue.</p>
-              </div>
-
-              <button
-                type="button"
-                class="dialog-close-button"
-                aria-label="Close dialog"
-                (click)="closeUploadDialog()"
-              >
-                &times;
-              </button>
-            </div>
-
-            <label class="upload-dropzone">
-              <input
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png"
-                (change)="onFileSelected($event)"
-              />
-
-              <span class="upload-icon">↑</span>
-
-              <strong>
-                {{ selectedFile()?.name || 'Choose a bill file' }}
-              </strong>
-
-              <span>PDF, JPG or PNG</span>
-            </label>
-
-            <div class="dialog-actions">
-              <button
-                type="button"
-                class="cancel-button"
-                (click)="closeUploadDialog()"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                class="create-category-button"
-                [disabled]="!selectedFile()"
-                (click)="finishSelection()"
-              >
-                Done
-              </button>
-            </div>
-
-          </div>
-        </div>
-      }
-
     </main>
   </div>
 </div>

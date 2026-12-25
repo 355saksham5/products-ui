@@ -381,58 +381,11 @@ export class CategoryProductsComponent implements OnInit, OnDestroy {
   protected readonly deleteProductError = signal('');
 
   // --------------------------------------------------
-  // UPLOAD BILL
+  // SUPPLIER BILL ONBOARDING
   // --------------------------------------------------
 
-  protected readonly isUploadDialogOpen = signal(false);
-  protected readonly selectedBillFile = signal<File | null>(null);
-
   protected openUploadDialog(): void {
-    this.selectedBillFile.set(null);
-    this.isUploadDialogOpen.set(true);
-  }
-
-  protected closeUploadDialog(): void {
-    this.isUploadDialogOpen.set(false);
-    this.selectedBillFile.set(null);
-  }
-
-  protected onBillFileSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0] ?? null;
-
-    if (!file) {
-      this.selectedBillFile.set(null);
-      return;
-    }
-
-    const allowedTypes = [
-      'application/pdf',
-      'image/jpeg',
-      'image/png',
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-      this.selectedBillFile.set(null);
-      input.value = '';
-      return;
-    }
-
-    this.selectedBillFile.set(file);
-  }
-
-  /**
-   * Current backend integration does not expose a bill-upload
-   * endpoint in the available frontend services.
-   *
-   * This action only confirms file selection.
-   */
-  protected finishBillSelection(): void {
-    if (!this.selectedBillFile()) {
-      return;
-    }
-
-    this.closeUploadDialog();
+    this.router.navigate(['/admin/inventory/bill-onboarding']);
   }
 
   // --------------------------------------------------

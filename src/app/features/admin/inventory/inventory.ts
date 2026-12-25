@@ -98,13 +98,6 @@ export class InventoryComponent implements OnInit, OnDestroy {
   protected readonly deleteCategoryError = signal('');
 
   // ==========================================
-  // UPLOAD BILL DIALOG
-  // ==========================================
-
-  protected readonly isUploadDialogOpen = signal(false);
-  protected readonly selectedFile = signal<File | null>(null);
-
-  // ==========================================
   // LIFECYCLE
   // ==========================================
 
@@ -619,28 +612,10 @@ export class InventoryComponent implements OnInit, OnDestroy {
   }
 
   // ==========================================
-  // UPLOAD BILL DIALOG
+  // SUPPLIER BILL ONBOARDING NAVIGATION
   // ==========================================
 
   protected openUploadDialog(): void {
-    this.selectedFile.set(null);
-    this.isUploadDialogOpen.set(true);
-  }
-
-  protected closeUploadDialog(): void {
-    this.selectedFile.set(null);
-    this.isUploadDialogOpen.set(false);
-  }
-
-  protected onFileSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-
-    this.selectedFile.set(
-      input.files?.[0] ?? null
-    );
-  }
-
-  protected finishSelection(): void {
-    this.closeUploadDialog();
+    this.router.navigate(['/admin/inventory/bill-onboarding']);
   }
 }

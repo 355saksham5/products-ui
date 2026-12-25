@@ -48,7 +48,7 @@ export class HeaderComponent implements OnInit {
   );
 
   protected readonly navigationLabel = computed(() =>
-    this.isAdminPage() ? 'Home' : 'Admin'
+    this.isAdminPage() ? 'Customer View' : 'Admin View'
   );
 
   protected readonly navigationUrl = computed(() =>
