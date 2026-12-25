@@ -642,7 +642,7 @@ export class BillingComponent implements OnInit {
     this.successMessage = '';
 
     recognition.onresult = event => {
-      const transcript = event.results[0]?.[0]?.transcript?.trim();
+      const transcript = this.cleanVoiceTranscript(event.results[0]?.[0]?.transcript ?? '');
 
       if (!transcript) {
         this.ngZone.run(() => {
@@ -660,6 +660,7 @@ export class BillingComponent implements OnInit {
           this.onProductSearch(item, transcript);
         } else if (target === 'bill') {
           this.voiceTranscript = transcript;
+          this.voiceTextInput = transcript;
           this.processVoiceBillTranscript(transcript);
         }
 
@@ -974,7 +975,7 @@ export class BillingComponent implements OnInit {
   // SAVE BILL
   // --------------------------------------------------
 
-  saveBill(): void {
+  saveBill(printAfterSave = false, printWindow: Window | null = null): void {
     this.errorMessage = '';
     this.successMessage = '';
 
@@ -987,12 +988,14 @@ export class BillingComponent implements OnInit {
     if (!customerName) {
       this.errorMessage =
         'Please enter the customer name.';
+      printWindow?.close();
       return;
     }
 
     if (!items.length) {
       this.errorMessage =
         'Please add at least one product.';
+      printWindow?.close();
       return;
     }
 
@@ -1011,12 +1014,14 @@ export class BillingComponent implements OnInit {
       });
       this.errorMessage =
         'One or more quantities exceed available stock. Reduce the highlighted quantities before saving.';
+      printWindow?.close();
       return;
     }
 
     if (items.some(item => !item.possibleMetrics.includes(item.unit))) {
       this.errorMessage =
         'Please select a valid unit for each product.';
+      printWindow?.close();
       return;
     }
 
@@ -1049,7 +1054,7 @@ export class BillingComponent implements OnInit {
             this.errorMessage =
               response?.message ||
               'Unable to save the bill.';
-
+            printWindow?.close();
             return;
           }
 
@@ -1059,6 +1064,12 @@ export class BillingComponent implements OnInit {
             `Bill ${response.data.billSerialNumber} saved successfully.`;
 
           this.cdr.markForCheck();
+
+          // Print only after the backend confirms the bill was saved.
+          // The save endpoint performs the stock deduction exactly once.
+          if (printAfterSave) {
+            this.loadAndPrintSavedBill(printWindow);
+          }
         },
 
         error: error => {
@@ -1070,6 +1081,8 @@ export class BillingComponent implements OnInit {
           this.errorMessage =
             error?.error?.message ||
             'Unable to save the bill. Please try again.';
+
+          printWindow?.close();
         }
       });
   }
@@ -1080,41 +1093,64 @@ export class BillingComponent implements OnInit {
   // --------------------------------------------------
 
   printSavedBill(): void {
-    if (!this.savedBill?.billingLogId) {
-      this.errorMessage =
-        'Please save the bill before printing.';
+    this.errorMessage = '';
+    this.successMessage = '';
 
+    // Open the print window synchronously from the button click.
+    // Opening it after an HTTP response can be blocked by the browser.
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+
+    if (!printWindow) {
+      this.errorMessage =
+        'The print window was blocked. Please allow pop-ups for this site and try again.';
+      return;
+    }
+
+    // First-time Print Bill saves first. Reprinting an existing bill
+    // only retrieves the saved invoice and never creates another bill.
+    if (!this.savedBill?.billingLogId) {
+      this.saveBill(true, printWindow);
+      return;
+    }
+
+    this.loadAndPrintSavedBill(printWindow);
+  }
+
+  private loadAndPrintSavedBill(printWindow: Window | null): void {
+    const billingLogId = this.savedBill?.billingLogId;
+
+    if (!billingLogId) {
+      printWindow?.close();
+      this.errorMessage =
+        'The bill was not saved successfully. Please try again.';
       return;
     }
 
     this.billingService
-      .getInvoiceForPrint(this.savedBill.billingLogId)
+      .getInvoiceForPrint(billingLogId)
       .subscribe({
         next: response => {
           if (!response?.success || !response.data) {
+            printWindow?.close();
             this.errorMessage =
               response?.message ||
-              'Unable to prepare the invoice.';
-
+              'The bill was saved, but the invoice could not be prepared for printing.';
             return;
           }
 
-          this.printInvoice(response.data);
+          this.printInvoice(response.data, printWindow);
         },
 
         error: error => {
-          console.error(
-            'Failed to load invoice.',
-            error
-          );
+          printWindow?.close();
+          console.error('Failed to load invoice for printing.', error);
 
           this.errorMessage =
             error?.error?.message ||
-            'Unable to prepare the invoice.';
+            'The bill was saved, but the invoice could not be prepared for printing.';
         }
       });
   }
-
 
   // --------------------------------------------------
   // UNIT LABEL
@@ -1274,7 +1310,7 @@ export class BillingComponent implements OnInit {
       total: number;
     }[];
     grandTotal: number;
-  }): void {
+  }, targetWindow: Window | null = null): void {
 
     const rows = invoice.items.map(item => `
       <tr>
@@ -1287,7 +1323,7 @@ export class BillingComponent implements OnInit {
       </tr>
     `).join('');
 
-    const win = window.open(
+    const win = targetWindow ?? window.open(
       '',
       '_blank',
       'width=900,height=700'
@@ -1406,4 +1442,12 @@ export class BillingComponent implements OnInit {
       }[character] ?? character)
     );
   }
+
+  private cleanVoiceTranscript(value: string): string {
+  return value
+    .replace(/[?？]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
+}
+

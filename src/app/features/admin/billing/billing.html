@@ -587,9 +587,9 @@
         class="action-print"
         type="button"
         (click)="printSavedBill()"
-        [disabled]="!savedBill || savingBill"
+        [disabled]="savingBill || !populatedItemCount"
       >
-        ▣ <span>Print Bill</span>
+        ▣ <span>{{ savedBill ? 'Print Bill' : 'Save & Print Bill' }}</span>
       </button>
 
 
