@@ -69,17 +69,31 @@
       </button>
 
       <!-- Account -->
-      <button
-        class="icon-button"
-        type="button"
-        [attr.aria-label]="config.header.accountLabel"
-        (click)="openLoginDialog()"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="8" r="4"></circle>
-          <path d="M4 21a8 8 0 0 1 16 0"></path>
-        </svg>
-      </button>
+      <div class="account-action">
+
+        @if (isAuthenticated()) {
+          <span class="account-greeting">
+            Hi, {{ firstName() || 'there' }}
+          </span>
+        }
+
+        <button
+          class="icon-button"
+          type="button"
+          [attr.aria-label]="
+            isAuthenticated()
+              ? 'My Account'
+              : config.header.accountLabel
+          "
+          (click)="onAccountClick()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="8" r="4"></circle>
+            <path d="M4 21a8 8 0 0 1 16 0"></path>
+          </svg>
+        </button>
+
+      </div>
 
     </div>
   </div>

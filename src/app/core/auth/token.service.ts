@@ -1,5 +1,4 @@
-
-import { Injectable } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 
 import { AuthResponse } from './auth.model';
 
@@ -10,8 +9,17 @@ export class TokenService {
   /**
    * Access tokens are intentionally stored only in memory.
    * They are never persisted in localStorage or sessionStorage.
+   *
+   * Signal keeps authentication-dependent UI reactive.
    */
-  private accessToken: string | null = null;
+  private readonly accessToken = signal<string | null>(null);
+
+  /**
+   * Reactive authentication state for components.
+   */
+  readonly isAuthenticated = computed(
+    () => !!this.accessToken()
+  );
 
   /**
    * Saves the access token received after OTP verification
@@ -28,11 +36,11 @@ export class TokenService {
       throw new Error('A valid access token is required.');
     }
 
-    this.accessToken = token;
+    this.accessToken.set(token);
   }
 
   getAccessToken(): string | null {
-    return this.accessToken;
+    return this.accessToken();
   }
 
   /**
@@ -40,17 +48,14 @@ export class TokenService {
    * Angular must never read them through JavaScript.
    */
   clearTokens(): void {
-    this.accessToken = null;
+    this.accessToken.set(null);
   }
 
   /**
    * Indicates whether an access token is currently available
    * in application memory.
-   *
-   * Initial session restoration will be handled separately
-   * through the backend refresh endpoint.
    */
   hasSession(): boolean {
-    return !!this.accessToken;
+    return this.isAuthenticated();
   }
 }
