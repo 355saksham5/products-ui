@@ -15,6 +15,7 @@ import { filter, startWith, map } from 'rxjs';
 import { SITE_CONFIG } from '../../core/config/site.config';
 import { LoginDialogComponent } from '../login/login-dialog';
 import { TokenService } from '../../core/auth/token.service';
+import { AuthorizationService } from '../../core/auth/authorization.service';
 
 @Component({
   selector: 'app-header',
@@ -33,10 +34,32 @@ export class HeaderComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly tokenService = inject(TokenService);
+  private readonly authorizationService =
+    inject(AuthorizationService);
+
+  /**
+   * Reactive authentication state.
+   */
+  protected readonly isAuthenticated =
+    this.tokenService.isAuthenticated;
+
+  /**
+   * Displays the authenticated user's first name.
+   */
+  protected readonly firstName = computed(() => {
+    if (!this.isAuthenticated()) {
+      return null;
+    }
+
+    return this.authorizationService.getFirstName();
+  });
 
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
-      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      filter(
+        (event): event is NavigationEnd =>
+          event instanceof NavigationEnd
+      ),
       map((event) => event.urlAfterRedirects),
       startWith(this.router.url)
     ),
@@ -62,70 +85,22 @@ export class HeaderComponent implements OnInit {
 
     this.updateAdminAccess();
 
-    // App initializer runs before this component is created.
-    // Therefore, the access token has already been restored if
-    // a valid refresh cookie exists.
-    if (!this.tokenService.getAccessToken()) {
+    // Do not show login dialog if the user is already logged in.
+    if (!this.tokenService.hasSession()) {
       this.openLoginPromptOnce();
     }
   }
 
   /**
-   * Reads the role from the JWT.
-   * This controls UI visibility only; backend authorization
-   * must still protect admin APIs and routes.
+   * Uses centralized authorization logic to identify Admin users.
    */
   private updateAdminAccess(): void {
-    const token = this.tokenService.getAccessToken();
-
-    if (!token) {
-      this.isAdmin = false;
-      return;
-    }
-
-    try {
-      const payload = token.split('.')[1];
-
-      if (!payload) {
-        this.isAdmin = false;
-        return;
-      }
-
-      const normalizedPayload = payload
-        .replace(/-/g, '+')
-        .replace(/_/g, '/');
-
-      const decodedPayload = atob(
-        normalizedPayload.padEnd(
-          normalizedPayload.length + (4 - normalizedPayload.length % 4) % 4,
-          '='
-        )
-      );
-
-      const claims = JSON.parse(decodedPayload);
-
-      const roleClaim =
-        claims.role ??
-        claims.roles ??
-        claims['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'];
-
-      const roles: string[] = Array.isArray(roleClaim)
-        ? roleClaim
-        : typeof roleClaim === 'string'
-          ? [roleClaim]
-          : [];
-
-      this.isAdmin = roles.some(
-        (role) => role.trim().toLowerCase() === 'admin'
-      );
-    } catch {
-      this.isAdmin = false;
-    }
+    this.isAdmin = this.authorizationService.isAdmin();
   }
 
   /**
-   * Opens the login dialog only once per browser tab visit,
-   * and only when no access token is available.
+   * Opens the login dialog only once per browser tab visit
+   * when no access token is available.
    */
   private openLoginPromptOnce(): void {
     const promptKey = 'puneet_traders_login_prompt_seen';
@@ -138,6 +113,15 @@ export class HeaderComponent implements OnInit {
     this.isLoginDialogOpen.set(true);
   }
 
+  /**
+   * Opens login only when the user is not authenticated.
+   */
+  protected onAccountClick(): void {
+    if (!this.isAuthenticated()) {
+      this.openLoginDialog();
+    }
+  }
+
   protected openLoginDialog(): void {
     this.isLoginDialogOpen.set(true);
   }
@@ -145,7 +129,7 @@ export class HeaderComponent implements OnInit {
   protected closeLoginDialog(): void {
     this.isLoginDialogOpen.set(false);
 
-    // Recheck in case login completed before the dialog closed.
+    // Recheck role after login.
     this.updateAdminAccess();
   }
 }

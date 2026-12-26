@@ -51,6 +51,7 @@
   color: var(--color-secondary);
   display: grid;
   place-items: center;
+  cursor: pointer;
   transition: background-color 160ms ease;
 }
 
@@ -68,6 +69,21 @@
   stroke-linejoin: round;
 }
 
+/* Account greeting */
+.account-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+
+.account-greeting {
+  color: var(--color-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1;
+}
 
 .admin-tab {
   display: inline-flex;
@@ -125,5 +141,29 @@
   .icon-button svg {
     width: 21px;
     height: 21px;
+  }
+
+  .account-action {
+    gap: 3px;
+  }
+
+  .account-greeting {
+    font-size: 12px;
+  }
+
+  .admin-tab {
+    padding: 7px;
+    font-size: 11px;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 380px) {
+  .account-greeting {
+    font-size: 11px;
+  }
+
+  .admin-tab span {
+    display: none;
   }
 }
