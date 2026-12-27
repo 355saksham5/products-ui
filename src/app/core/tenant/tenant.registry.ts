@@ -4,7 +4,7 @@ export const TENANT_REGISTRY: Record<string, TenantConfig> = {
   puneetTraders: {
     tenantKey: 'puneetTraders',
     tenantId: '8425b8e6-e500-f211-82e3-c8940247865c',
-    apiBaseUrl: 'https://localhost:44394',
+    apiBaseUrl: 'https://erp-api.proudglacier-c1af30a7.eastasia.azurecontainerapps.io',
     displayName: 'Puneet Traders',
   },
 
