@@ -10,7 +10,7 @@ export const SITE_CONFIG = {
     accountLabel: 'My account',
   },
   api: {
-    baseUrl: 'https://products-ui.lemonmushroom-889dee08.malaysiawest.azurecontainerapps.io',
+    baseUrl: 'https://erp-api.lemonmushroom-889dee08.malaysiawest.azurecontainerapps.io',
     categories: '/api/v1/Product/Category',
   },
 } as const;
