@@ -3,7 +3,7 @@ import { TenantConfig } from './tenant.model';
 export const TENANT_REGISTRY: Record<string, TenantConfig> = {
   puneetTraders: {
     tenantKey: 'puneetTraders',
-    tenantId: '0bf5d30b2-a102-f211-98e5-002248ed2517',
+    tenantId: 'bf5d30b2-a102-f211-98e5-002248ed2517',
     apiBaseUrl: 'https://erp-api.lemonmushroom-889dee08.malaysiawest.azurecontainerapps.io',
     displayName: 'Puneet Traders',
   },
