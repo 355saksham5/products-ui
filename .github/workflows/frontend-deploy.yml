@@ -50,6 +50,6 @@ jobs:
         run: |
           az containerapp update \
             --name products-ui \
-            --resource-group rg_erp_prod \
+            --resource-group rg_erp_sys_prod \
             --image ${{ env.IMAGE_NAME }}:${{ github.sha }} \
             --set-env-vars PORT=4000
