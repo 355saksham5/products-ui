@@ -2,8 +2,14 @@ import {
   HttpErrorResponse,
   HttpInterceptorFn,
 } from '@angular/common/http';
+
 import { inject } from '@angular/core';
-import { catchError, switchMap, throwError } from 'rxjs';
+
+import {
+  catchError,
+  switchMap,
+  throwError,
+} from 'rxjs';
 
 import { TenantContextService } from '../tenant/tenant-context.service';
 import { TokenService } from './token.service';
@@ -12,7 +18,10 @@ import { TokenRefreshService } from './token-refresh.service';
 const AUTH_ENDPOINT_PATTERN =
   /\/api\/v1\/auth\/(request-otp|verify-otp|refresh|logout)(?:[/?]|$)/i;
 
-function isApiRequest(requestUrl: string, apiBaseUrl: string): boolean {
+function isApiRequest(
+  requestUrl: string,
+  apiBaseUrl: string
+): boolean {
   try {
     const apiUrl = new URL(apiBaseUrl);
     const request = new URL(requestUrl, apiUrl);
@@ -36,16 +45,19 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     .apiBaseUrl
     .replace(/\/+$/, '');
 
+  // Ignore requests outside the current tenant API.
   if (!isApiRequest(req.url, apiBaseUrl)) {
     return next(req);
   }
 
+  // Authentication endpoints use their own cookie/session flow.
   if (AUTH_ENDPOINT_PATTERN.test(req.urlWithParams)) {
     return next(req);
   }
 
   const accessToken = tokenService.getAccessToken();
 
+  // Do not refresh or retry requests without an access token.
   if (!accessToken) {
     return next(req);
   }
@@ -77,6 +89,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
           return throwError(() => refreshError);
         }),
+
         switchMap((newAccessToken) => {
           const retryRequest = req.clone({
             setHeaders: {
@@ -84,8 +97,6 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             },
           });
 
-          // A retry failure is returned directly. It cannot trigger
-          // another refresh through this interceptor's catchError.
           return next(retryRequest);
         })
       );

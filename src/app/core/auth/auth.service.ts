@@ -1,3 +1,4 @@
+
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -81,6 +82,13 @@ export class AuthService {
         withCredentials: true,
       }
     );
+  }
+
+  /**
+   * Restore an existing session during application startup.
+   */
+  restoreSession(): Observable<AuthApiResponse> {
+    return this.refreshToken();
   }
 
   /**

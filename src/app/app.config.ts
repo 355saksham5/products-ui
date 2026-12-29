@@ -17,6 +17,7 @@ import {
 
 import { provideClientHydration } from '@angular/platform-browser';
 
+import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, firstValueFrom, map, of } from 'rxjs';
 
 import { routes } from './app.routes';
@@ -29,7 +30,7 @@ function initializeAuthentication(): Promise<void> {
   const tokenRefreshService = inject(TokenRefreshService);
   const tokenService = inject(TokenService);
 
-  // Do not execute authentication refresh during server-side rendering.
+  // Authentication restoration is only required in the browser.
   if (!isPlatformBrowser(platformId)) {
     return Promise.resolve();
   }
@@ -39,16 +40,16 @@ function initializeAuthentication(): Promise<void> {
       map(() => undefined),
 
       catchError((error: unknown) => {
-        // Invalid or expired refresh session.
+        // Clear the session when the refresh cookie is invalid
+        // or the user is not authorized.
         if (
-          error instanceof Error &&
-          'status' in error &&
+          error instanceof HttpErrorResponse &&
           (error.status === 401 || error.status === 403)
         ) {
           tokenService.clearTokens();
         }
 
-        // Authentication failure must not prevent the application
+        // A failed refresh must not prevent the application
         // from starting.
         return of(undefined);
       })
