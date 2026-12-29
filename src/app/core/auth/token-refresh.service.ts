@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+
 import {
   Observable,
   catchError,
@@ -22,24 +23,26 @@ export class TokenRefreshService {
   private refreshInProgress$: Observable<string> | null = null;
 
   /**
-   * Refreshes the access token.
+   * Refreshes the access token using the backend-managed
+   * HttpOnly refresh-token cookie.
    *
-   * Concurrent requests share the same refresh operation,
-   * preventing multiple refresh-token rotations.
+   * Concurrent requests share the same refresh operation
+   * to prevent multiple refresh-token rotations.
    */
   refreshAccessToken(): Observable<string> {
     if (this.refreshInProgress$) {
       return this.refreshInProgress$;
     }
 
-    this.refreshInProgress$ = this.authService.refreshToken().pipe(
+    const refreshRequest$ = this.authService.refreshToken().pipe(
       map((response) => {
         if (
           !response.success ||
           !response.data?.accessToken
         ) {
           throw new Error(
-            response.message || 'Unable to refresh authentication session.'
+            response.message ||
+              'Unable to refresh authentication session.'
           );
         }
 
@@ -48,6 +51,10 @@ export class TokenRefreshService {
 
       tap((accessToken) => {
         this.tokenService.setAccessToken(accessToken);
+      }),
+
+      catchError((error: unknown) => {
+        return throwError(() => error);
       }),
 
       finalize(() => {
@@ -60,6 +67,8 @@ export class TokenRefreshService {
       })
     );
 
-    return this.refreshInProgress$;
+    this.refreshInProgress$ = refreshRequest$;
+
+    return refreshRequest$;
   }
 }

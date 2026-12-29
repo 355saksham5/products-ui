@@ -1,13 +1,15 @@
-
 import { Routes } from '@angular/router';
 import { adminGuard } from './core/auth/admin.guard';
 
 export const routes: Routes = [
+  // Default route
   {
     path: '',
     pathMatch: 'full',
     redirectTo: 'home',
   },
+
+  // Public home page
   {
     path: 'home',
     loadComponent: () =>
@@ -21,6 +23,13 @@ export const routes: Routes = [
     path: 'admin',
     canActivateChild: [adminGuard],
     children: [
+      // Default admin page
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: 'inventory',
+      },
+
       {
         path: 'users',
         loadComponent: () =>
@@ -28,6 +37,7 @@ export const routes: Routes = [
             (m) => m.UsersComponent
           ),
       },
+
       {
         path: 'billing',
         loadComponent: () =>
@@ -35,6 +45,7 @@ export const routes: Routes = [
             (m) => m.BillingComponent
           ),
       },
+
       {
         path: 'inventory',
         loadComponent: () =>
@@ -42,23 +53,30 @@ export const routes: Routes = [
             (m) => m.InventoryComponent
           ),
       },
+
       {
         path: 'inventory/bill-onboarding',
         loadComponent: () =>
-          import('./features/admin/bill-onboarding/supplier-bill-onboarding').then(
+          import(
+            './features/admin/bill-onboarding/supplier-bill-onboarding'
+          ).then(
             (m) => m.SupplierBillOnboardingComponent
           ),
       },
+
       {
         path: 'inventory/category/:categoryId',
         loadComponent: () =>
-          import('./features/admin/products/category-products').then(
+          import(
+            './features/admin/products/category-products'
+          ).then(
             (m) => m.CategoryProductsComponent
           ),
       },
     ],
   },
 
+  // Unknown routes
   {
     path: '**',
     redirectTo: 'home',

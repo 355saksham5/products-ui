@@ -26,12 +26,18 @@ export class HerobannerComponent implements OnInit, OnDestroy {
 
   protected readonly carouselSlides = this.banners.length > 1
     ? [
-        { key: 'clone-last', banner: this.banners[this.banners.length - 1] },
+        {
+          key: 'clone-last',
+          banner: this.banners[this.banners.length - 1],
+        },
         ...this.banners.map((banner) => ({
           key: banner.id,
           banner,
         })),
-        { key: 'clone-first', banner: this.banners[0] },
+        {
+          key: 'clone-first',
+          banner: this.banners[0],
+        },
       ]
     : this.banners.map((banner) => ({
         key: banner.id,
@@ -69,18 +75,41 @@ export class HerobannerComponent implements OnInit, OnDestroy {
   protected nextSlide(): void {
     if (this.banners.length <= 1) return;
 
-    this.activeIndex.update((index) => index + 1);
+    const index = this.activeIndex();
+
+    // Recover if the previous transition reset was missed.
+    if (index >= this.banners.length + 1) {
+      this.resetPosition(1);
+    } else {
+      this.activeIndex.set(index + 1);
+    }
+
     this.restartAutoSlide();
   }
 
   protected previousSlide(): void {
     if (this.banners.length <= 1) return;
 
-    this.activeIndex.update((index) => index - 1);
+    const index = this.activeIndex();
+
+    // Recover if the previous transition reset was missed.
+    if (index <= 0) {
+      this.resetPosition(this.banners.length);
+    } else {
+      this.activeIndex.set(index - 1);
+    }
+
     this.restartAutoSlide();
   }
 
   protected goToSlide(index: number): void {
+    if (
+      index < 0 ||
+      index >= this.banners.length
+    ) {
+      return;
+    }
+
     this.activeIndex.set(index + 1);
     this.restartAutoSlide();
   }
@@ -133,7 +162,15 @@ export class HerobannerComponent implements OnInit, OnDestroy {
     }
 
     this.slideInterval = setInterval(() => {
-      this.activeIndex.update((index) => index + 1);
+      const index = this.activeIndex();
+
+      // Never allow the carousel index to grow indefinitely.
+      if (index >= this.banners.length + 1) {
+        this.resetPosition(1);
+        return;
+      }
+
+      this.activeIndex.set(index + 1);
     }, 2000);
   }
 
