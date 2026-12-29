@@ -7,12 +7,21 @@
     <nav class="sidebar-nav" aria-label="Admin navigation">
 
       <a
+        routerLink="/admin/billing"
+        routerLinkActive="active"
+        class="nav-billing"
+      >
+        <span class="nav-icon">▤</span>
+        <span>Billing</span>
+      </a>
+
+      <a
         routerLink="/admin/inventory"
         routerLinkActive="active"
         class="nav-inventory"
       >
         <span class="nav-icon">▦</span>
-        <span>Inventory Dashboard</span>
+        <span>Inventory</span>
       </a>
 
       <a
@@ -22,15 +31,6 @@
       >
         <span class="nav-icon">♙</span>
         <span>Users</span>
-      </a>
-
-      <a
-        routerLink="/admin/billing"
-        routerLinkActive="active"
-        class="nav-billing"
-      >
-        <span class="nav-icon">▤</span>
-        <span>Billing</span>
       </a>
 
     </nav>
