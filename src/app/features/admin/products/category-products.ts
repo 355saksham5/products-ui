@@ -94,6 +94,7 @@ type EditableBatchNumericKey =
 @Component({
   selector: 'app-category-products',
   standalone: true,
+  imports: [RouterLink],
   templateUrl: './category-products.html',
   styleUrl: './category-products.css',
 })
