@@ -3129,3 +3129,119 @@ input:disabled {
     gap: 5px;
   }
 }
+
+
+/* Metric enum picker and selected possible metrics */
+.possible-metrics-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  min-width: 0;
+}
+
+.possible-metrics-field > span {
+  line-height: 1.35;
+}
+
+.possible-metric-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+}
+
+.possible-metric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 9px 4px 11px;
+  border: 1px solid #e4d5eb;
+  border-radius: 999px;
+  background: #f8f1fb;
+  color: #5c3470;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.possible-metric-chip button {
+  display: inline-grid;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #765b83;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.possible-metric-chip button:hover {
+  background: #eadcf0;
+  color: var(--danger);
+}
+
+.add-metric-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+
+.add-metric-row select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 30px 8px 10px;
+  border: 1px solid #e2dbe6;
+  border-radius: 7px;
+  background-color: #fff;
+  color: #403646;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.add-metric-row select:focus {
+  border-color: #b77bce;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(128, 0, 185, 0.07);
+}
+
+.add-metric-row .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 76px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.add-metric-row .btn:disabled {
+  border-color: #e6e1e9;
+  background: #f4f1f5;
+  color: #a49aa8;
+  opacity: 1;
+}
+
+.unit-input {
+  min-width: 105px;
+}
+
+@media (max-width: 520px) {
+  .add-metric-row {
+    grid-template-columns: minmax(0, 1fr) 72px;
+    gap: 6px;
+  }
+}

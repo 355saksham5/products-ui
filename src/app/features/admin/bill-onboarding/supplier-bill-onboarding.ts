@@ -17,6 +17,8 @@ import {
   CategoryService,
 } from '../../../core/services/category.service';
 
+import { MetricEnum, METRIC_LABELS } from '../../../core/models/sales-billing.models';
+
 import {
   BillImportExistingBatch,
   BillImportInvoiceLine,
@@ -84,6 +86,18 @@ export class SupplierBillOnboardingComponent
   protected readonly selectedProducts = signal<Record<string, string>>({});
 
   protected readonly searchTerm = signal('');
+
+  /** Metric choices are derived from the shared application enum. */
+  protected readonly metricOptions = Object.values(MetricEnum)
+    .filter((value): value is MetricEnum => typeof value === 'number')
+    .map((value) => ({
+      value: this.metricToApiValue(value),
+      label: value === MetricEnum.Petti
+        ? 'Petti (CBB / Carton)'
+        : METRIC_LABELS[value],
+    }));
+
+  protected readonly metricPickerValues = signal<Record<string, string>>({});
 
   // --------------------------------------------------
   // COMPUTED SUMMARY
@@ -333,38 +347,78 @@ export class SupplierBillOnboardingComponent
   }
 
   private setPreview(preview: BillImportPreview): void {
-    // Use the browser's local calendar date to avoid UTC date shifts.
     const today = this.getTodayDate();
 
-    // A missing invoice purchase date defaults to today. Keep the invoice
-    // grid and the corresponding batch/product review in sync.
-    const invoiceLines = preview.invoiceLines.map((line) => ({
-      ...line,
-      purchaseDate: line.purchaseDate || today,
-    }));
+    // Missing dates receive safe defaults. Dates extracted from the invoice
+    // are retained and are never overwritten by the default calculation.
+    const invoiceLines = preview.invoiceLines.map((line) => {
+      const purchaseDate = line.purchaseDate || today;
+      return {
+        ...line,
+        unit: this.normalizeMetric(line.unit) || null,
+        purchaseDate,
+        expiryDate: line.expiryDate || this.addMonthsToDate(purchaseDate, 2),
+      };
+    });
 
     const purchaseDateByLine = new Map(
       invoiceLines.map((line) => [line.lineNumber, line.purchaseDate])
     );
+    const expiryDateByLine = new Map(
+      invoiceLines.map((line) => [line.lineNumber, line.expiryDate])
+    );
 
     const existingProducts = preview.existingProducts.map((product) => ({
       ...product,
-      batches: product.batches.map((batch) => ({
-        ...batch,
-        invoicePurchaseDate:
+      batches: product.batches.map((batch) => {
+        const purchaseDate =
           batch.invoicePurchaseDate ||
           purchaseDateByLine.get(batch.invoiceLineNumber) ||
-          today,
-      })),
+          today;
+        return {
+          ...batch,
+          invoicePurchaseDate: purchaseDate,
+          invoiceMetric: this.normalizeMetric(batch.invoiceMetric) || null,
+          invoiceExpiryDate:
+            batch.invoiceExpiryDate ||
+            expiryDateByLine.get(batch.invoiceLineNumber) ||
+            this.addMonthsToDate(purchaseDate, 2),
+        };
+      }),
     }));
 
-    const newProducts = preview.newProducts.map((product) => ({
-      ...product,
-      purchaseDate:
+    const newProducts = preview.newProducts.map((product) => {
+      const purchaseDate =
         product.purchaseDate ||
         purchaseDateByLine.get(product.invoiceLineNumber) ||
-        today,
-    }));
+        today;
+      const defaultMetric =
+        this.normalizeMetric(product.defaultMetric) || 'pcs';
+      const initialMetric =
+        this.normalizeMetric(product.initialMetric) || defaultMetric;
+      const possibleMetrics = this.uniqueMetrics([
+        defaultMetric,
+        initialMetric,
+        ...(product.possibleMetrics ?? []),
+      ]);
+
+      return {
+        ...product,
+        defaultMetric,
+        possibleMetrics,
+        initialMetric,
+        unitConversions: (product.unitConversions ?? []).map((conversion) => ({
+          ...conversion,
+          fromMetric: this.normalizeMetric(conversion.fromMetric),
+          toMetric: this.normalizeMetric(conversion.toMetric) || defaultMetric,
+        })),
+        purchaseDate,
+        expiryDate:
+          product.expiryDate ||
+          expiryDateByLine.get(product.invoiceLineNumber) ||
+          this.addMonthsToDate(purchaseDate, 2),
+      };
+    });
 
     this.preview.set({
       ...preview,
@@ -378,6 +432,145 @@ export class SupplierBillOnboardingComponent
     this.confirmError.set('');
     this.resolutions.set({});
     this.selectedProducts.set({});
+    this.metricPickerValues.set({});
+  }
+
+  /** Adds calendar months and clamps month-end dates (for example, 31 Jan). */
+  private addMonthsToDate(dateValue: string, months: number): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
+    if (!match) {
+      return dateValue;
+    }
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      return dateValue;
+    }
+
+    const targetMonthIndex = month - 1 + months;
+    const targetYear = year + Math.floor(targetMonthIndex / 12);
+    const targetMonth = ((targetMonthIndex % 12) + 12) % 12;
+    const lastDayOfTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+    const targetDay = Math.min(day, lastDayOfTargetMonth);
+
+    return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+  }
+
+  private metricToApiValue(metric: MetricEnum): string {
+    // Preserve the string values already used by the product and inventory APIs.
+    return metric === MetricEnum.Cas
+      ? 'case'
+      : String(MetricEnum[metric]).toLowerCase();
+  }
+
+  protected normalizeMetric(metric: string | null | undefined): string {
+    const value = (metric ?? '').trim().toLowerCase();
+    if (!value) {
+      return '';
+    }
+
+    const aliases: Record<string, string> = {
+      pc: 'pcs',
+      piece: 'pcs',
+      pieces: 'pcs',
+      kilogram: 'kg',
+      kilograms: 'kg',
+      gram: 'g',
+      grams: 'g',
+      cases: 'case',
+      cas: 'case',
+      // Supplier invoices may describe the same carton metric as Petti or CBB.
+      cbb: 'petti',
+      carton: 'petti',
+      cartons: 'petti',
+    };
+    const normalized = aliases[value] ?? value;
+
+    return this.metricOptions.some((option) => option.value === normalized)
+      ? normalized
+      : '';
+  }
+
+  private uniqueMetrics(metrics: Array<string | null | undefined>): string[] {
+    return [...new Set(metrics
+      .map((metric) => this.normalizeMetric(metric))
+      .filter((metric) => metric.length > 0))];
+  }
+
+  protected availableMetrics(product: BillImportNewProduct): Array<{ value: string; label: string }> {
+    const selected = new Set(this.uniqueMetrics(product.possibleMetrics ?? []));
+    return this.metricOptions.filter((metric) => !selected.has(metric.value));
+  }
+
+  protected setMetricPickerValue(itemId: string, value: string): void {
+    this.metricPickerValues.update((current) => ({ ...current, [itemId]: value }));
+  }
+
+  protected addPossibleMetric(itemId: string): void {
+    const product = this.preview()?.newProducts.find((item) => item.itemId === itemId);
+    const metric = this.normalizeMetric(this.metricPickerValues()[itemId]);
+    if (!product || !metric) {
+      return;
+    }
+
+    this.updateNewProductField(
+      itemId,
+      'possibleMetrics',
+      this.uniqueMetrics([...(product.possibleMetrics ?? []), product.defaultMetric, metric])
+    );
+    this.metricPickerValues.update((current) => ({ ...current, [itemId]: '' }));
+  }
+
+  protected removePossibleMetric(itemId: string, metric: string): void {
+    const product = this.preview()?.newProducts.find((item) => item.itemId === itemId);
+    const normalizedMetric = this.normalizeMetric(metric);
+    if (!product || !normalizedMetric || normalizedMetric === this.normalizeMetric(product.defaultMetric)) {
+      return;
+    }
+
+    this.updateNewProductField(
+      itemId,
+      'possibleMetrics',
+      this.uniqueMetrics((product.possibleMetrics ?? []).filter(
+        (item) => this.normalizeMetric(item) !== normalizedMetric
+      ))
+    );
+  }
+
+  protected onNewProductMetricChange(
+    itemId: string,
+    field: 'defaultMetric' | 'initialMetric',
+    value: string
+  ): void {
+    const metric = this.normalizeMetric(value);
+    if (!metric) {
+      return;
+    }
+
+    const product = this.preview()?.newProducts.find((item) => item.itemId === itemId);
+    if (!product) {
+      return;
+    }
+
+    this.updateNewProductField(itemId, field, metric);
+    if (field === 'defaultMetric') {
+      this.updateNewProductField(
+        itemId,
+        'possibleMetrics',
+        this.uniqueMetrics([metric, ...(product.possibleMetrics ?? [])])
+      );
+      // Conversion targets are always the product's default inventory metric.
+      this.updateNewProductField(
+        itemId,
+        'unitConversions',
+        (product.unitConversions ?? []).map((conversion) => ({
+          ...conversion,
+          toMetric: metric,
+        }))
+      );
+    }
   }
 
   private getTodayDate(): string {
@@ -435,11 +628,27 @@ export class SupplierBillOnboardingComponent
       return;
     }
 
-    const updatedLines = preview.invoiceLines.map((line) =>
-      line.lineNumber === lineNumber
-        ? { ...line, [field]: value } as BillImportInvoiceLine
-        : line
-    );
+    const updatedLines = preview.invoiceLines.map((line) => {
+      if (line.lineNumber !== lineNumber) {
+        return line;
+      }
+
+      const updated = { ...line, [field]: value } as BillImportInvoiceLine;
+      if (field === 'unit') {
+        updated.unit = this.normalizeMetric(String(value)) || null;
+      }
+
+      if (field === 'purchaseDate' && updated.purchaseDate) {
+        const previousDefaultExpiry = line.purchaseDate
+          ? this.addMonthsToDate(line.purchaseDate, 2)
+          : null;
+        if (!line.expiryDate || line.expiryDate === previousDefaultExpiry) {
+          updated.expiryDate = this.addMonthsToDate(updated.purchaseDate, 2);
+        }
+      }
+
+      return updated;
+    });
 
     const editedLine = updatedLines.find(
       (line) => line.lineNumber === lineNumber
@@ -501,6 +710,8 @@ export class SupplierBillOnboardingComponent
     return {
       ...product,
       extractedProductName: line.productName,
+      // Keep the editable new-product name in sync with the invoice line.
+      productName: line.productName,
       initialQuantity: line.quantity,
       initialMetric: line.unit ?? product.initialMetric,
       purchaseDate: line.purchaseDate,
@@ -542,15 +753,6 @@ export class SupplierBillOnboardingComponent
 
   protected getSelectedProduct(itemId: string): string {
     return this.selectedProducts()[itemId] ?? '';
-  }
-
-  protected onPossibleMetricsChange(itemId: string, rawValue: string): void {
-    const possibleMetrics = rawValue
-      .split(',')
-      .map((metric) => metric.trim())
-      .filter((metric) => metric.length > 0);
-
-    this.updateNewProductField(itemId, 'possibleMetrics', possibleMetrics);
   }
 
   protected addUnitConversion(itemId: string): void {
@@ -642,11 +844,23 @@ export class SupplierBillOnboardingComponent
 
     this.preview.set({
       ...preview,
-      newProducts: preview.newProducts.map((product) =>
-        product.itemId === itemId
-          ? { ...product, [field]: value }
-          : product
-      ),
+      newProducts: preview.newProducts.map((product) => {
+        if (product.itemId !== itemId) {
+          return product;
+        }
+
+        const updated = { ...product, [field]: value } as BillImportNewProduct;
+        if (field === 'purchaseDate' && typeof value === 'string' && value) {
+          const previousDefaultExpiry = product.purchaseDate
+            ? this.addMonthsToDate(product.purchaseDate, 2)
+            : null;
+          if (!product.expiryDate || product.expiryDate === previousDefaultExpiry) {
+            updated.expiryDate = this.addMonthsToDate(value, 2);
+          }
+        }
+
+        return updated;
+      }),
     });
 
     this.confirmError.set('');
@@ -736,20 +950,24 @@ export class SupplierBillOnboardingComponent
         return `Select a category for "${product.productName}".`;
       }
 
-      if (!product.defaultMetric.trim()) {
-        return `Select a default metric for "${product.productName}".`;
+      const defaultMetric = this.normalizeMetric(product.defaultMetric);
+      if (!defaultMetric) {
+        return `Select a valid default metric for "${product.productName}".`;
       }
-
-      const defaultMetric = product.defaultMetric.trim().toLowerCase();
       const configuredMetrics = new Set(
-        (product.possibleMetrics ?? []).map((metric) => metric.trim().toLowerCase())
+        this.uniqueMetrics(product.possibleMetrics ?? [])
       );
       configuredMetrics.add(defaultMetric);
 
       const conversionRows = product.unitConversions ?? [];
       for (const conversion of conversionRows) {
-        if (!conversion.fromMetric.trim() || !conversion.toMetric.trim()) {
-          return `Complete both units for every conversion of "${product.productName}".`;
+        const fromMetric = this.normalizeMetric(conversion.fromMetric);
+        const toMetric = this.normalizeMetric(conversion.toMetric);
+        if (!fromMetric || !toMetric) {
+          return `Select valid units for every conversion of "${product.productName}".`;
+        }
+        if (!configuredMetrics.has(fromMetric) || toMetric !== defaultMetric) {
+          return `Conversion units must use configured metrics and convert to the default metric for "${product.productName}".`;
         }
 
         if (!Number.isFinite(conversion.conversionRate) || conversion.conversionRate <= 0) {
@@ -764,7 +982,10 @@ export class SupplierBillOnboardingComponent
       const conversionSources = new Set(
         conversionRows.map((conversion) => conversion.fromMetric.trim().toLowerCase())
       );
-      const invoiceMetric = product.initialMetric.trim().toLowerCase();
+      const invoiceMetric = this.normalizeMetric(product.initialMetric);
+      if (!invoiceMetric) {
+        return `Select a valid invoice unit for "${product.productName}".`;
+      }
 
       if (invoiceMetric !== defaultMetric && !conversionSources.has(invoiceMetric)) {
         return `Add a conversion from invoice unit "${product.initialMetric}" to "${product.defaultMetric}" for "${product.productName}".`;
