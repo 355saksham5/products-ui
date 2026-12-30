@@ -177,7 +177,12 @@
                   }
                 </td>
                 <td><input class="grid-input numeric-input" type="number" min="0" step="0.001" [value]="line.quantity" (change)="updateInvoiceField(line.lineNumber, 'quantity', $any($event.target).value)" aria-label="Quantity" /></td>
-                <td><input class="grid-input unit-input" [value]="line.unit ?? ''" (change)="updateInvoiceField(line.lineNumber, 'unit', $any($event.target).value)" aria-label="Unit" /></td>
+                <td>
+                  <select class="grid-input unit-input" [value]="line.unit ?? ''" (change)="updateInvoiceField(line.lineNumber, 'unit', $any($event.target).value)" aria-label="Unit">
+                    <option value="">Select unit</option>
+                    @for (metric of metricOptions; track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                  </select>
+                </td>
                 <td><input class="grid-input date-input" type="date" [value]="line.purchaseDate ?? ''" (change)="updateInvoiceField(line.lineNumber, 'purchaseDate', $any($event.target).value)" aria-label="Purchase date" /></td>
                 <td><input class="grid-input date-input" type="date" [value]="line.expiryDate ?? ''" (change)="updateInvoiceField(line.lineNumber, 'expiryDate', $any($event.target).value)" aria-label="Expiry date" /></td>
                 <td><input class="grid-input numeric-input" type="number" min="0" step="0.001" [value]="line.weight ?? ''" (change)="updateInvoiceField(line.lineNumber, 'weight', $any($event.target).value)" aria-label="Weight" /></td>
@@ -284,11 +289,35 @@
                     @for (category of categories(); track category.categoryId) { <option [value]="category.categoryId">{{ category.name }}</option> }
                   </select>
                 </label>
-                <label class="field-label">Default metric<input [value]="product.defaultMetric" (input)="updateNewProductField(product.itemId, 'defaultMetric', $any($event.target).value)" placeholder="e.g. pcs, kg, box" /></label>
-                <label class="field-label">Possible metrics<input [value]="product.possibleMetrics.join(', ')" (change)="onPossibleMetricsChange(product.itemId, $any($event.target).value)" placeholder="Comma-separated units" /></label>
+                <label class="field-label">Default metric
+                  <select [value]="product.defaultMetric" (change)="onNewProductMetricChange(product.itemId, 'defaultMetric', $any($event.target).value)">
+                    @for (metric of metricOptions; track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                  </select>
+                </label>
+                <div class="field-label possible-metrics-field">
+                  <span>Possible metrics</span>
+                  <div class="possible-metric-list">
+                    @for (metric of product.possibleMetrics; track metric) {
+                      <span class="possible-metric-chip">{{ metric }}
+                        @if (metric !== product.defaultMetric) { <button type="button" (click)="removePossibleMetric(product.itemId, metric)" [attr.aria-label]="'Remove ' + metric">×</button> }
+                      </span>
+                    }
+                  </div>
+                  <div class="add-metric-row">
+                    <select [value]="metricPickerValues()[product.itemId] ?? ''" (change)="setMetricPickerValue(product.itemId, $any($event.target).value)" aria-label="Choose metric to add">
+                      <option value="">Select metric to add</option>
+                      @for (metric of availableMetrics(product); track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                    </select>
+                    <button type="button" class="btn btn-secondary" [disabled]="!(metricPickerValues()[product.itemId])" (click)="addPossibleMetric(product.itemId)">+ Add</button>
+                  </div>
+                </div>
                 <label class="field-label">Reorder quantity<input type="number" min="0" [value]="product.reorderQuantity" (change)="updateNewProductField(product.itemId, 'reorderQuantity', +$any($event.target).value)" /></label>
                 <label class="field-label">Initial quantity<input type="number" min="0" step="0.001" [value]="product.initialQuantity" (change)="updateNewProductField(product.itemId, 'initialQuantity', +$any($event.target).value)" /></label>
-                <label class="field-label">Invoice unit<input [value]="product.initialMetric" (change)="updateNewProductField(product.itemId, 'initialMetric', $any($event.target).value)" placeholder="e.g. petti, dozen, pcs" /></label>
+                <label class="field-label">Invoice unit
+                  <select [value]="product.initialMetric" (change)="onNewProductMetricChange(product.itemId, 'initialMetric', $any($event.target).value)">
+                    @for (metric of metricOptions; track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                  </select>
+                </label>
                 <label class="field-label">Purchase date<input type="date" [value]="product.purchaseDate ?? ''" (change)="updateNewProductField(product.itemId, 'purchaseDate', $any($event.target).value)" /></label>
                 <label class="field-label">Expiry date<input type="date" [value]="product.expiryDate ?? ''" (change)="updateNewProductField(product.itemId, 'expiryDate', $any($event.target).value || null)" /></label>
                 <label class="field-label">Weight<input type="number" min="0" step="0.001" [value]="product.weight ?? ''" (change)="updateNewProductField(product.itemId, 'weight', $any($event.target).value === '' ? null : +$any($event.target).value)" /></label>
@@ -324,10 +353,16 @@
                         @for (conversion of product.unitConversions; track $index; let conversionIndex = $index) {
                           <tr>
                             <td>
-                              <input class="grid-input" [value]="conversion.fromMetric" (change)="updateUnitConversion(product.itemId, conversionIndex, 'fromMetric', $any($event.target).value)" [attr.aria-label]="'Conversion source unit ' + (conversionIndex + 1)" placeholder="e.g. petti" />
+                              <select class="grid-input" [value]="conversion.fromMetric" (change)="updateUnitConversion(product.itemId, conversionIndex, 'fromMetric', $any($event.target).value)" [attr.aria-label]="'Conversion source unit ' + (conversionIndex + 1)">
+                                <option value="">Select unit</option>
+                                @for (metric of metricOptions; track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                              </select>
                             </td>
                             <td>
-                              <input class="grid-input" [value]="conversion.toMetric" (change)="updateUnitConversion(product.itemId, conversionIndex, 'toMetric', $any($event.target).value)" [attr.aria-label]="'Conversion target unit ' + (conversionIndex + 1)" [placeholder]="product.defaultMetric || 'Default metric'" />
+                              <select class="grid-input" [value]="conversion.toMetric" (change)="updateUnitConversion(product.itemId, conversionIndex, 'toMetric', $any($event.target).value)" [attr.aria-label]="'Conversion target unit ' + (conversionIndex + 1)">
+                                <option value="">Select unit</option>
+                                @for (metric of metricOptions; track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                              </select>
                             </td>
                             <td>
                               <input class="grid-input numeric-input" type="number" min="0.000001" step="0.000001" [value]="conversion.conversionRate" (change)="updateUnitConversion(product.itemId, conversionIndex, 'conversionRate', $any($event.target).value)" [attr.aria-label]="'Conversion rate ' + (conversionIndex + 1)" />
