@@ -85,19 +85,33 @@ export class SupplierBillOnboardingComponent
 
   protected readonly selectedProducts = signal<Record<string, string>>({});
 
+  /** Explicit admin-entered conversions, keyed by preview item ID. */
+  protected readonly conversionDrafts = signal<Record<string, ProductUnitConversion[]>>({});
+
   protected readonly searchTerm = signal('');
 
-  /** Metric choices are derived from the shared application enum. */
-  protected readonly metricOptions = Object.values(MetricEnum)
-    .filter((value): value is MetricEnum => typeof value === 'number')
-    .map((value) => ({
-      value: this.metricToApiValue(value),
-      label: value === MetricEnum.Petti
-        ? 'Petti (CBB / Carton)'
-        : METRIC_LABELS[value],
-    }));
+  /**
+   * Canonical metric values accepted by the backend.
+   * Keep option values as lowercase enum names because invoice preview APIs
+   * return metric names (for example, "box"), not display labels or numbers.
+   */
+  protected readonly metricOptions: Array<{ value: string; label: string }> = [
+    { value: 'pcs', label: METRIC_LABELS[MetricEnum.pcs] },
+    { value: 'kg', label: METRIC_LABELS[MetricEnum.kg] },
+    { value: 'g', label: METRIC_LABELS[MetricEnum.g] },
+    { value: 'dozen', label: METRIC_LABELS[MetricEnum.dozen] },
+    { value: 'petti', label: 'Petti (CBB / Carton)' },
+    { value: 'bag', label: METRIC_LABELS[MetricEnum.bag] },
+    { value: 'box', label: METRIC_LABELS[MetricEnum.box] },
+    { value: 'jar', label: METRIC_LABELS[MetricEnum.jar] },
+    { value: 'laddi', label: METRIC_LABELS[MetricEnum.laddi] },
+    { value: 'hanger', label: METRIC_LABELS[MetricEnum.hanger] },
+  ];
 
   protected readonly metricPickerValues = signal<Record<string, string>>({});
+
+  /** Admin-approved metric additions for invoice lines mapped to existing products. */
+  protected readonly existingProductPossibleMetrics = signal<Record<string, string[]>>({});
 
   // --------------------------------------------------
   // COMPUTED SUMMARY
@@ -392,10 +406,8 @@ export class SupplierBillOnboardingComponent
         product.purchaseDate ||
         purchaseDateByLine.get(product.invoiceLineNumber) ||
         today;
-      const defaultMetric =
-        this.normalizeMetric(product.defaultMetric) || 'pcs';
-      const initialMetric =
-        this.normalizeMetric(product.initialMetric) || defaultMetric;
+      const defaultMetric = this.normalizeMetric(product.defaultMetric);
+      const initialMetric = this.normalizeMetric(product.initialMetric);
       const possibleMetrics = this.uniqueMetrics([
         defaultMetric,
         initialMetric,
@@ -407,10 +419,12 @@ export class SupplierBillOnboardingComponent
         defaultMetric,
         possibleMetrics,
         initialMetric,
+        // The selected product default metric is the single source of truth
+        // for conversion targets. Normalize stale draft/API targets on load.
         unitConversions: (product.unitConversions ?? []).map((conversion) => ({
           ...conversion,
           fromMetric: this.normalizeMetric(conversion.fromMetric),
-          toMetric: this.normalizeMetric(conversion.toMetric) || defaultMetric,
+          toMetric: defaultMetric,
         })),
         purchaseDate,
         expiryDate:
@@ -433,6 +447,8 @@ export class SupplierBillOnboardingComponent
     this.resolutions.set({});
     this.selectedProducts.set({});
     this.metricPickerValues.set({});
+    this.existingProductPossibleMetrics.set({});
+    this.conversionDrafts.set({});
   }
 
   /** Adds calendar months and clamps month-end dates (for example, 31 Jan). */
@@ -459,37 +475,42 @@ export class SupplierBillOnboardingComponent
   }
 
   private metricToApiValue(metric: MetricEnum): string {
-    // Preserve the string values already used by the product and inventory APIs.
-    return metric === MetricEnum.Cas
-      ? 'case'
-      : String(MetricEnum[metric]).toLowerCase();
+    // Keep API string values identical to the lowercase backend enum names.
+    return String(MetricEnum[metric]);
   }
 
-  protected normalizeMetric(metric: string | null | undefined): string {
-    const value = (metric ?? '').trim().toLowerCase();
+  protected normalizeMetric(metric: string | number | null | undefined): string {
+    if (metric === null || metric === undefined || metric === '') {
+      return '';
+    }
+
+    // Numeric enum values are accepted, but string values must be exact
+    // lowercase backend enum names. No aliases or inferred unit conversions.
+    if (typeof metric === 'number') {
+      return Number.isInteger(metric) && Object.prototype.hasOwnProperty.call(METRIC_LABELS, metric)
+        ? this.metricToApiValue(metric as MetricEnum)
+        : '';
+    }
+
+    const value = metric.trim();
     if (!value) {
       return '';
     }
 
-    const aliases: Record<string, string> = {
-      pc: 'pcs',
-      piece: 'pcs',
-      pieces: 'pcs',
-      kilogram: 'kg',
-      kilograms: 'kg',
-      gram: 'g',
-      grams: 'g',
-      cases: 'case',
-      cas: 'case',
-      // Supplier invoices may describe the same carton metric as Petti or CBB.
-      cbb: 'petti',
-      carton: 'petti',
-      cartons: 'petti',
-    };
-    const normalized = aliases[value] ?? value;
+    if (/^\d+$/.test(value)) {
+      const enumValue = Number(value);
+      return Object.prototype.hasOwnProperty.call(METRIC_LABELS, enumValue)
+        ? this.metricToApiValue(enumValue as MetricEnum)
+        : '';
+    }
 
-    return this.metricOptions.some((option) => option.value === normalized)
-      ? normalized
+    // AI extraction and API serializers may return enum names with different
+    // casing (for example, "KG" or "Kg"). Normalize casing only; do not
+    // infer aliases or map unsupported packaging terms to an enum value.
+    const normalizedValue = value.toLowerCase();
+
+    return this.metricOptions.some((option) => option.value === normalizedValue)
+      ? normalizedValue
       : '';
   }
 
@@ -748,11 +769,172 @@ export class SupplierBillOnboardingComponent
       [itemId]: productId,
     }));
 
+    this.conversionDrafts.update((current) => ({
+      ...current,
+      [itemId]: [],
+    }));
+    const candidate = this.getSelectedCandidate(itemId);
+    if (candidate) {
+      this.existingProductPossibleMetrics.update((current) => ({
+        ...current,
+        [itemId]: this.uniqueMetrics([candidate.defaultMetric, ...(candidate.possibleMetrics ?? [])]),
+      }));
+    }
     this.confirmError.set('');
   }
 
   protected getSelectedProduct(itemId: string): string {
     return this.selectedProducts()[itemId] ?? '';
+  }
+
+  protected getExistingProduct(itemId: string) {
+    return this.preview()?.existingProducts.find((item) => item.itemId === itemId) ?? null;
+  }
+
+  protected getSelectedCandidate(itemId: string) {
+    const product = this.preview()?.newProducts.find((item) => item.itemId === itemId);
+    const selectedProductId = this.getSelectedProduct(itemId);
+    return product?.matchAlternatives.find((candidate) => candidate.productId === selectedProductId) ?? null;
+  }
+
+  protected getConversionDrafts(itemId: string): ProductUnitConversion[] {
+    return this.conversionDrafts()[itemId] ?? [];
+  }
+
+  protected getExistingProductMetrics(itemId: string, defaultMetric: string, possibleMetrics: string[] = []): string[] {
+    return this.uniqueMetrics(
+      this.existingProductPossibleMetrics()[itemId] ?? [defaultMetric, ...(possibleMetrics ?? [])]
+    );
+  }
+
+  protected availableExistingProductMetrics(itemId: string, defaultMetric: string, possibleMetrics: string[] = []): Array<{ value: string; label: string }> {
+    const supported = new Set(this.getExistingProductMetrics(itemId, defaultMetric, possibleMetrics));
+    return this.metricOptions.filter((option) => !supported.has(option.value));
+  }
+
+  protected addExistingProductMetric(itemId: string, defaultMetric: string, possibleMetrics: string[] = []): void {
+    const metric = this.normalizeMetric(this.metricPickerValues()[itemId]);
+    if (!metric) return;
+
+    const supported = this.getExistingProductMetrics(itemId, defaultMetric, possibleMetrics);
+    if (supported.includes(metric)) return;
+
+    this.existingProductPossibleMetrics.update((current) => ({
+      ...current,
+      [itemId]: this.uniqueMetrics([...supported, metric]),
+    }));
+
+    // Add a blank, explicit approval row when the added metric is the invoice unit.
+    const invoiceMetric = this.getInvoiceMetricForMappedItem(itemId);
+    if (invoiceMetric === metric && metric !== this.normalizeMetric(defaultMetric)) {
+      const conversions = this.getConversionDrafts(itemId);
+      if (!conversions.some((conversion) => this.normalizeMetric(conversion.fromMetric) === metric)) {
+        this.setConversionDrafts(itemId, [...conversions, { fromMetric: metric, toMetric: this.normalizeMetric(defaultMetric), conversionRate: 0 }]);
+      }
+    }
+
+    this.metricPickerValues.update((current) => ({ ...current, [itemId]: '' }));
+  }
+
+  private getInvoiceMetricForMappedItem(itemId: string): string {
+    const product = this.preview()?.newProducts.find((item) => item.itemId === itemId);
+    return this.normalizeMetric(product?.initialMetric);
+  }
+
+  protected addExistingProductConversion(itemId: string, defaultMetric: string): void {
+    const conversions = this.getConversionDrafts(itemId);
+    this.setConversionDrafts(itemId, [
+      ...conversions,
+      { fromMetric: '', toMetric: defaultMetric, conversionRate: 0 },
+    ]);
+  }
+
+  protected updateExistingProductConversion(
+    itemId: string,
+    index: number,
+    field: keyof ProductUnitConversion,
+    rawValue: string
+  ): void {
+    const conversions = [...this.getConversionDrafts(itemId)];
+    const current = conversions[index];
+    if (!current) return;
+
+    let value: string | number = rawValue.trim();
+    if (field === 'conversionRate') {
+      if (rawValue.trim() === '') {
+        value = 0;
+      } else {
+        const parsed = Number(rawValue);
+        if (!Number.isFinite(parsed) || parsed < 0) return;
+        value = parsed;
+      }
+    } else {
+      const metric = this.normalizeMetric(rawValue);
+      if (!metric) return;
+      value = metric;
+    }
+
+    conversions[index] = { ...current, [field]: value } as ProductUnitConversion;
+    this.setConversionDrafts(itemId, conversions);
+  }
+
+  protected removeExistingProductConversion(itemId: string, index: number): void {
+    this.setConversionDrafts(
+      itemId,
+      this.getConversionDrafts(itemId).filter((_, currentIndex) => currentIndex !== index)
+    );
+  }
+
+  protected availableConversionMetrics(possibleMetrics: string[], defaultMetric: string): Array<{ value: string; label: string }> {
+    const supported = new Set(this.uniqueMetrics(possibleMetrics));
+    return this.metricOptions.filter(
+      (option) => supported.has(option.value) && option.value !== defaultMetric
+    );
+  }
+
+  private setConversionDrafts(itemId: string, conversions: ProductUnitConversion[]): void {
+    this.conversionDrafts.update((current) => ({ ...current, [itemId]: conversions }));
+    this.confirmError.set('');
+  }
+
+  private validateApprovedConversions(
+    itemName: string,
+    defaultMetricValue: string,
+    possibleMetricValues: string[],
+    requiredInvoiceMetrics: string[],
+    conversions: ProductUnitConversion[]
+  ): string | null {
+    const defaultMetric = this.normalizeMetric(defaultMetricValue);
+    const supportedMetrics = new Set(this.uniqueMetrics([...possibleMetricValues, defaultMetric]));
+    const seenSources = new Set<string>();
+
+    for (const conversion of conversions) {
+      const fromMetric = this.normalizeMetric(conversion.fromMetric);
+      const toMetric = this.normalizeMetric(conversion.toMetric);
+
+      if (!fromMetric || !toMetric) {
+        return `Select valid units for every conversion of "${itemName}".`;
+      }
+      if (fromMetric === defaultMetric || !supportedMetrics.has(fromMetric) || toMetric !== defaultMetric) {
+        return `Conversions for "${itemName}" must use a supported non-default source metric and target "${defaultMetric}".`;
+      }
+      if (!Number.isFinite(conversion.conversionRate) || conversion.conversionRate <= 0) {
+        return `Enter a conversion rate greater than zero for "${itemName}".`;
+      }
+      if (seenSources.has(fromMetric)) {
+        return `Only one conversion can be entered from "${fromMetric}" for "${itemName}".`;
+      }
+      seenSources.add(fromMetric);
+    }
+
+    for (const invoiceMetricValue of requiredInvoiceMetrics) {
+      const invoiceMetric = this.normalizeMetric(invoiceMetricValue);
+      if (invoiceMetric && invoiceMetric !== defaultMetric && !seenSources.has(invoiceMetric)) {
+        return `Add the admin-approved conversion from "${invoiceMetric}" to "${defaultMetric}" for "${itemName}".`;
+      }
+    }
+
+    return null;
   }
 
   protected addUnitConversion(itemId: string): void {
@@ -768,7 +950,7 @@ export class SupplierBillOnboardingComponent
       ...(product.unitConversions ?? []),
       {
         fromMetric: '',
-        toMetric: product.defaultMetric?.trim() ?? '',
+        toMetric: this.normalizeMetric(product.defaultMetric),
         conversionRate: 0,
       },
     ];
@@ -821,11 +1003,21 @@ export class SupplierBillOnboardingComponent
         return;
       }
       value = parsed;
+    } else if (field === 'fromMetric') {
+      const normalizedMetric = this.normalizeMetric(rawValue);
+      if (!normalizedMetric) {
+        return;
+      }
+      value = normalizedMetric;
+    } else if (field === 'toMetric') {
+      // The target is always the selected default metric, never user-editable.
+      value = this.normalizeMetric(product.defaultMetric);
     }
 
     conversions[index] = {
       ...current,
       [field]: value,
+      toMetric: this.normalizeMetric(product.defaultMetric),
     } as ProductUnitConversion;
 
     this.updateNewProductField(itemId, 'unitConversions', conversions);
@@ -850,6 +1042,18 @@ export class SupplierBillOnboardingComponent
         }
 
         const updated = { ...product, [field]: value } as BillImportNewProduct;
+        if (field === 'defaultMetric') {
+          const defaultMetric = this.normalizeMetric(String(value));
+          updated.defaultMetric = defaultMetric;
+          updated.possibleMetrics = this.uniqueMetrics([
+            defaultMetric,
+            ...(product.possibleMetrics ?? []),
+          ]);
+          updated.unitConversions = (product.unitConversions ?? []).map((conversion) => ({
+            ...conversion,
+            toMetric: defaultMetric,
+          }));
+        }
         if (field === 'purchaseDate' && typeof value === 'string' && value) {
           const previousDefaultExpiry = product.purchaseDate
             ? this.addMonthsToDate(product.purchaseDate, 2)
@@ -893,8 +1097,8 @@ export class SupplierBillOnboardingComponent
           return `Enter a valid quantity for invoice line ${batch.invoiceLineNumber}.`;
         }
 
-        if (!batch.invoiceMetric?.trim()) {
-          return `Specify the invoice unit for line ${batch.invoiceLineNumber}.`;
+        if (!this.normalizeMetric(batch.invoiceMetric)) {
+          return `Select a valid invoice unit for line ${batch.invoiceLineNumber}.`;
         }
 
           if (batch.invoiceMrp == null || batch.invoiceMrp <= 0) {
@@ -905,6 +1109,19 @@ export class SupplierBillOnboardingComponent
           return `Enter a valid cost price for invoice line ${batch.invoiceLineNumber}.`;
         }
       }
+
+      const requiredMetrics = product.batches
+        .filter((batch) => batch.conversionStatus === 'RequiresReview')
+        .map((batch) => batch.invoiceMetric ?? '')
+        .filter(Boolean);
+      const conversionError = this.validateApprovedConversions(
+        product.productName,
+        product.defaultMetric,
+        product.possibleMetrics ?? [],
+        requiredMetrics,
+        this.getConversionDrafts(product.itemId)
+      );
+      if (conversionError) return conversionError;
     }
 
     for (const product of preview.newProducts) {
@@ -926,8 +1143,8 @@ export class SupplierBillOnboardingComponent
           return `Enter a valid quantity for "${product.extractedProductName}".`;
         }
 
-        if (!product.initialMetric?.trim()) {
-          return `Specify the invoice unit for "${product.extractedProductName}".`;
+        if (!this.normalizeMetric(product.initialMetric)) {
+          return `Select a valid invoice unit for "${product.extractedProductName}".`;
         }
 
         if (product.mrp == null || !Number.isFinite(product.mrp) || product.mrp <= 0) {
@@ -937,6 +1154,22 @@ export class SupplierBillOnboardingComponent
         if (!Number.isFinite(product.costPrice) || product.costPrice <= 0) {
           return `Enter a valid cost price for "${product.extractedProductName}".`;
         }
+
+        const candidate = this.getSelectedCandidate(product.itemId);
+        if (!candidate) {
+          return `The selected product metrics for "${product.extractedProductName}" are unavailable. Select a listed product candidate again.`;
+        }
+
+        const conversionError = this.validateApprovedConversions(
+          candidate.productName,
+          candidate.defaultMetric,
+          this.getExistingProductMetrics(product.itemId, candidate.defaultMetric, candidate.possibleMetrics ?? []),
+          product.initialMetric && product.initialMetric !== candidate.defaultMetric
+            ? [product.initialMetric]
+            : [],
+          this.getConversionDrafts(product.itemId)
+        );
+        if (conversionError) return conversionError;
 
         continue;
       }
@@ -1005,8 +1238,8 @@ export class SupplierBillOnboardingComponent
         return `Enter a valid quantity for "${product.productName}".`;
       }
 
-      if (!product.initialMetric?.trim()) {
-        return `Specify the invoice unit for "${product.productName}".`;
+      if (!this.normalizeMetric(product.initialMetric)) {
+        return `Select a valid invoice unit for "${product.productName}".`;
       }
 
       if (product.mrp == null || !Number.isFinite(product.mrp) || product.mrp <= 0) {
@@ -1056,6 +1289,8 @@ export class SupplierBillOnboardingComponent
 
         // Existing product margins are never modified by bill onboarding.
         margins: null,
+        possibleMetrics: this.uniqueMetrics([product.defaultMetric, ...(product.possibleMetrics ?? [])]),
+        unitConversions: this.getConversionDrafts(product.itemId),
 
         batches: product.batches.map((batch) => ({
           itemId: batch.itemId,
@@ -1088,10 +1323,18 @@ export class SupplierBillOnboardingComponent
               : null,
 
           productName: product.productName,
-          defaultMetric: product.defaultMetric,
-          possibleMetrics: product.possibleMetrics?.length
-            ? product.possibleMetrics
-            : [product.defaultMetric],
+          defaultMetric: resolution === 'ExistingProduct'
+            ? this.getSelectedCandidate(product.itemId)?.defaultMetric ?? product.defaultMetric
+            : product.defaultMetric,
+          possibleMetrics: resolution === 'ExistingProduct'
+            ? this.getExistingProductMetrics(
+                product.itemId,
+                this.getSelectedCandidate(product.itemId)?.defaultMetric ?? product.defaultMetric,
+                this.getSelectedCandidate(product.itemId)?.possibleMetrics ?? []
+              )
+            : product.possibleMetrics?.length
+              ? product.possibleMetrics
+              : [product.defaultMetric],
 
           categoryId: product.categoryId ?? '',
           reorderQuantity: product.reorderQuantity,
@@ -1099,7 +1342,9 @@ export class SupplierBillOnboardingComponent
 
           initialQuantity: product.initialQuantity,
           initialMetric: product.initialMetric || product.defaultMetric,
-          unitConversions: product.unitConversions ?? [],
+          unitConversions: resolution === 'ExistingProduct'
+            ? this.getConversionDrafts(product.itemId)
+            : product.unitConversions ?? [],
           purchaseDate: product.purchaseDate ?? null,
           expiryDate: product.expiryDate,
           weight: product.weight,

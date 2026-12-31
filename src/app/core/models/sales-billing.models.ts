@@ -1,15 +1,14 @@
 export enum MetricEnum {
-  Pcs = 0,
-  Kg = 1,
-  G = 2,
-  Dozen = 3,
-  Petti = 4,
-  Bag = 5,
-  Box = 6,
-  Jar = 7,
-  Laddi = 8,
-  Hanger = 9,
-  Cas = 10,
+  pcs = 0,
+  kg = 1,
+  g = 2,
+  dozen = 3,
+  petti = 4,
+  bag = 5,
+  box = 6,
+  jar = 7,
+  laddi = 8,
+  hanger = 9,
 }
 
 export interface CreateSalesBillRequest {
@@ -144,15 +143,14 @@ export interface BillProductMatchAlternative {
 }
 
 export const METRIC_LABELS: Record<MetricEnum, string> = {
-  [MetricEnum.Pcs]: 'Pcs',
-  [MetricEnum.Kg]: 'Kg',
-  [MetricEnum.G]: 'Gram',
-  [MetricEnum.Dozen]: 'Dozen',
-  [MetricEnum.Petti]: 'Petti',
-  [MetricEnum.Bag]: 'Bag',
-  [MetricEnum.Box]: 'Box',
-  [MetricEnum.Jar]: 'Jar',
-  [MetricEnum.Laddi]: 'Laddi',
-  [MetricEnum.Hanger]: 'Hanger',
-  [MetricEnum.Cas]: 'Case',
+  [MetricEnum.pcs]: 'Pcs',
+  [MetricEnum.kg]: 'Kg',
+  [MetricEnum.g]: 'Gram',
+  [MetricEnum.dozen]: 'Dozen',
+  [MetricEnum.petti]: 'Petti',
+  [MetricEnum.bag]: 'Bag',
+  [MetricEnum.box]: 'Box',
+  [MetricEnum.jar]: 'Jar',
+  [MetricEnum.laddi]: 'Laddi',
+  [MetricEnum.hanger]: 'Hanger',
 };
