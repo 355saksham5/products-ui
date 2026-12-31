@@ -46,6 +46,10 @@ export interface BillImportExistingProduct {
   itemId: string;
   productId: string;
   productName: string;
+  /** Canonical inventory metric configured on the existing product. */
+  defaultMetric: string;
+  /** Canonical metrics supported by the existing product. */
+  possibleMetrics: string[];
   matchStatus: string;
   matchConfidence: number | null;
   matchReason: string | null;
@@ -65,6 +69,13 @@ export interface BillImportExistingBatch {
   beforeStockQuantity: number;
   invoiceQuantity: number;
   invoiceMetric: string | null;
+  /** Canonical metric in which this product's stock is maintained. */
+  inventoryMetric: string;
+  /** Backend-calculated rate. Zero while conversion requires review. */
+  conversionRateToInventoryMetric: number;
+  /** Backend-calculated quantity. Zero while conversion requires review. */
+  convertedQuantity: number;
+  conversionStatus: 'Verified' | 'NotRequired' | 'RequiresReview' | string;
   afterStockQuantity: number;
 
   beforePurchaseDate: string | null;
@@ -129,6 +140,9 @@ export interface BillImportNewProduct {
 
   initialQuantity: number;
   initialMetric: string;
+  initialConversionRateToDefaultMetric: number;
+  convertedInitialQuantity: number;
+  initialConversionStatus: 'Verified' | 'NotRequired' | 'RequiresReview' | string;
   weight: number | null;
   weightUnit: string | null;
   packQuantity: number | null;
@@ -149,6 +163,10 @@ export interface BillImportProductMatchAlternative {
   candidateKey: string;
   productId: string;
   productName: string;
+  /** Canonical inventory metric configured on this candidate product. */
+  defaultMetric: string;
+  /** Canonical metrics supported by this candidate product. */
+  possibleMetrics: string[];
   confidence: number;
   reason: string;
 }
@@ -195,6 +213,10 @@ export interface ConfirmExistingProductImport {
   itemId: string;
   productId: string;
   margins: BillImportMargin | null;
+  /** Complete admin-approved metric list; existing metrics cannot be removed here. */
+  possibleMetrics: string[];
+  /** Only explicitly admin-approved rules are sent for persistence. */
+  unitConversions: ProductUnitConversion[];
   batches: ConfirmBatchImport[];
 }
 

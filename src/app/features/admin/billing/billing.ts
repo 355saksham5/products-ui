@@ -409,7 +409,7 @@ export class BillingComponent implements OnInit {
 
     item.possibleMetrics = metrics;
 
-    item.unit = metrics.includes(defaultUnit)
+    item.unit = defaultUnit !== null && metrics.includes(defaultUnit)
       ? defaultUnit
       : metrics[0];
 
@@ -859,7 +859,10 @@ export class BillingComponent implements OnInit {
 
       if (interpreted.unit) {
         const requestedUnit = this.mapMetric(interpreted.unit);
-        if (line.possibleMetrics.includes(requestedUnit)) {
+        if (
+          requestedUnit !== null &&
+          line.possibleMetrics.includes(requestedUnit)
+        ) {
           line.unit = requestedUnit;
         } else if (matchedProduct) {
           line.voiceWarning = [
@@ -1171,8 +1174,8 @@ export class BillingComponent implements OnInit {
       productSearch: '',
       productName: '',
       quantity: 1,
-      unit: MetricEnum.Pcs,
-      possibleMetrics: [MetricEnum.Pcs],
+      unit: MetricEnum.pcs,
+      possibleMetrics: [MetricEnum.pcs],
       costPrice: 0,
       marginPercent: 0,
       sellingPrice: 0,
@@ -1233,46 +1236,52 @@ export class BillingComponent implements OnInit {
 
     return [
       ...new Set(
-        metrics.map(value => this.mapMetric(value))
+        metrics
+          .map(value => this.mapMetric(value))
+          .filter((value): value is MetricEnum => value !== null)
       )
     ];
   }
 
   private mapMetric(
     value: string | number | null | undefined
-  ): MetricEnum {
-    if (
-      typeof value === 'number' &&
-      Number.isInteger(value)
-    ) {
-      return value as MetricEnum;
+  ): MetricEnum | null {
+    const validMetrics = [
+      MetricEnum.pcs,
+      MetricEnum.kg,
+      MetricEnum.g,
+      MetricEnum.dozen,
+      MetricEnum.petti,
+      MetricEnum.bag,
+      MetricEnum.box,
+      MetricEnum.jar,
+      MetricEnum.laddi,
+      MetricEnum.hanger
+    ];
+
+    if (typeof value === 'number') {
+      return Number.isInteger(value) &&
+        validMetrics.includes(value as MetricEnum)
+        ? value as MetricEnum
+        : null;
     }
 
-    const normalized = String(value ?? '')
-      .trim()
-      .toLowerCase()
-      .replace(/[\s_-]/g, '');
+    const normalized = String(value ?? '').trim();
 
-    const aliases: Record<string, MetricEnum> = {
-      pcs: MetricEnum.Pcs,
-      piece: MetricEnum.Pcs,
-      pieces: MetricEnum.Pcs,
-      kg: MetricEnum.Kg,
-      kilogram: MetricEnum.Kg,
-      g: MetricEnum.G,
-      gram: MetricEnum.G,
-      grams: MetricEnum.G,
-      dozen: MetricEnum.Dozen,
-      petti: MetricEnum.Petti,
-      bag: MetricEnum.Bag,
-      box: MetricEnum.Box,
-      jar: MetricEnum.Jar,
-      laddi: MetricEnum.Laddi,
-      hanger: MetricEnum.Hanger,
-      case: MetricEnum.Cas
+    const metricByName: Record<string, MetricEnum> = {
+      pcs: MetricEnum.pcs,
+      kg: MetricEnum.kg,
+      g: MetricEnum.g,
+      dozen: MetricEnum.dozen,
+      petti: MetricEnum.petti,
+      bag: MetricEnum.bag,
+      box: MetricEnum.box,
+      jar: MetricEnum.jar,
+      laddi: MetricEnum.laddi,
+      hanger: MetricEnum.hanger
     };
 
-    return aliases[normalized] ?? MetricEnum.Pcs;
+    return metricByName[normalized] ?? null;
   }
 
   private roundMoney(value: number): number {

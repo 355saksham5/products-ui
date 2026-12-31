@@ -178,9 +178,11 @@
                 </td>
                 <td><input class="grid-input numeric-input" type="number" min="0" step="0.001" [value]="line.quantity" (change)="updateInvoiceField(line.lineNumber, 'quantity', $any($event.target).value)" aria-label="Quantity" /></td>
                 <td>
-                  <select class="grid-input unit-input" [value]="line.unit ?? ''" (change)="updateInvoiceField(line.lineNumber, 'unit', $any($event.target).value)" aria-label="Unit">
-                    <option value="">Select unit</option>
-                    @for (metric of metricOptions; track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                  <select class="grid-input unit-input" (change)="updateInvoiceField(line.lineNumber, 'unit', $any($event.target).value)" aria-label="Unit">
+                    <option value="" [selected]="!line.unit">Select unit</option>
+                    @for (metric of metricOptions; track metric.value) {
+                      <option [value]="metric.value" [selected]="line.unit === metric.value">{{ metric.label }}</option>
+                    }
                   </select>
                 </td>
                 <td><input class="grid-input date-input" type="date" [value]="line.purchaseDate ?? ''" (change)="updateInvoiceField(line.lineNumber, 'purchaseDate', $any($event.target).value)" aria-label="Purchase date" /></td>
@@ -245,6 +247,55 @@
                 }
               </div>
             }
+            <section class="conversion-editor" aria-label="Existing product unit conversions">
+              <div class="conversion-editor-heading">
+                <div>
+                  <h4>Unit conversion approval</h4>
+                  <p>Add an invoice unit to this product when needed, then enter its verified conversion to the inventory metric. Rates are never estimated.</p>
+                </div>
+                <button type="button" class="btn btn-secondary" (click)="addExistingProductConversion(product.itemId, product.defaultMetric)">Add conversion</button>
+              </div>
+              <div class="conversion-default-row">
+                <span>Default inventory metric</span>
+                <strong>{{ product.defaultMetric }}</strong>
+                <span>Supported metrics: {{ getExistingProductMetrics(product.itemId, product.defaultMetric, product.possibleMetrics).join(', ') }}</span>
+              </div>
+              <div class="add-metric-row">
+                <select [value]="metricPickerValues()[product.itemId] ?? ''" (change)="setMetricPickerValue(product.itemId, $any($event.target).value)" aria-label="Choose invoice metric to add">
+                  <option value="">Select invoice metric to add</option>
+                  @for (metric of availableExistingProductMetrics(product.itemId, product.defaultMetric, product.possibleMetrics); track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                </select>
+                <button type="button" class="btn btn-secondary" [disabled]="!(metricPickerValues()[product.itemId])" (click)="addExistingProductMetric(product.itemId, product.defaultMetric, product.possibleMetrics)">+ Add metric</button>
+              </div>
+              @if (getConversionDrafts(product.itemId).length > 0) {
+                <div class="conversion-table-scroll">
+                  <table class="conversion-table">
+                    <thead><tr><th>Invoice unit</th><th>To inventory metric</th><th>Conversion rate</th><th>Relationship</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+                    <tbody>
+                      @for (conversion of getConversionDrafts(product.itemId); track $index; let conversionIndex = $index) {
+                        <tr>
+                          <td>
+                            <select class="grid-input" [value]="conversion.fromMetric" (change)="updateExistingProductConversion(product.itemId, conversionIndex, 'fromMetric', $any($event.target).value)">
+                              <option value="">Select unit</option>
+                              @for (metric of availableConversionMetrics(getExistingProductMetrics(product.itemId, product.defaultMetric, product.possibleMetrics), product.defaultMetric); track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                            </select>
+                          </td>
+                          <td><strong>{{ product.defaultMetric }}</strong></td>
+                          <td><input class="grid-input numeric-input" type="number" min="0.000001" step="0.000001" [value]="conversion.conversionRate || ''" (change)="updateExistingProductConversion(product.itemId, conversionIndex, 'conversionRate', $any($event.target).value)" /></td>
+                          <td class="conversion-example">1 {{ conversion.fromMetric || 'unit' }} = {{ formatNumber(conversion.conversionRate) }} {{ product.defaultMetric }}</td>
+                          <td><button type="button" class="text-button conversion-remove" (click)="removeExistingProductConversion(product.itemId, conversionIndex)">Remove</button></td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else { <p class="conversion-empty">No admin-approved conversion entered yet.</p> }
+              @for (batch of product.batches; track batch.itemId) {
+                @if (batch.conversionStatus === 'RequiresReview') {
+                  <p class="conversion-hint">Invoice line {{ batch.invoiceLineNumber }}: {{ formatNumber(batch.invoiceQuantity) }} {{ batch.invoiceMetric }} must be converted to {{ product.defaultMetric }} before approval.</p>
+                }
+              }
+            </section>
             <div class="margin-note">Existing product margins will remain unchanged.</div>
           </article>
         }
@@ -278,6 +329,56 @@
                   }
                 </select>
               </label>
+
+              @if (getSelectedCandidate(product.itemId); as selectedCandidate) {
+                @if (product.initialMetric) {
+                  <section class="conversion-editor" aria-label="Mapped existing product unit conversion">
+                    <div class="conversion-editor-heading">
+                      <div>
+                        <h4>Unit conversion approval</h4>
+                        <p>Add the invoice unit to the selected product when needed, then confirm its exact conversion to the inventory metric.</p>
+                      </div>
+                      <button type="button" class="btn btn-secondary" (click)="addExistingProductConversion(product.itemId, selectedCandidate.defaultMetric)">Add conversion</button>
+                    </div>
+                    <div class="conversion-default-row">
+                      <span>Default inventory metric</span>
+                      <strong>{{ selectedCandidate.defaultMetric }}</strong>
+                      <span>Supported metrics: {{ getExistingProductMetrics(product.itemId, selectedCandidate.defaultMetric, selectedCandidate.possibleMetrics).join(', ') }}</span>
+                    </div>
+                    <div class="add-metric-row">
+                      <select [value]="metricPickerValues()[product.itemId] ?? ''" (change)="setMetricPickerValue(product.itemId, $any($event.target).value)" aria-label="Choose invoice metric to add">
+                        <option value="">Select invoice metric to add</option>
+                        @for (metric of availableExistingProductMetrics(product.itemId, selectedCandidate.defaultMetric, selectedCandidate.possibleMetrics); track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                      </select>
+                      <button type="button" class="btn btn-secondary" [disabled]="!(metricPickerValues()[product.itemId])" (click)="addExistingProductMetric(product.itemId, selectedCandidate.defaultMetric, selectedCandidate.possibleMetrics)">+ Add metric</button>
+                    </div>
+                    @if (getConversionDrafts(product.itemId).length > 0) {
+                      <div class="conversion-table-scroll">
+                        <table class="conversion-table">
+                          <thead><tr><th>Invoice unit</th><th>To inventory metric</th><th>Conversion rate</th><th>Relationship</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+                          <tbody>
+                            @for (conversion of getConversionDrafts(product.itemId); track $index; let conversionIndex = $index) {
+                              <tr>
+                                <td>
+                                  <select class="grid-input" [value]="conversion.fromMetric" (change)="updateExistingProductConversion(product.itemId, conversionIndex, 'fromMetric', $any($event.target).value)">
+                                    <option value="">Select unit</option>
+                                    @for (metric of availableConversionMetrics(getExistingProductMetrics(product.itemId, selectedCandidate.defaultMetric, selectedCandidate.possibleMetrics), selectedCandidate.defaultMetric); track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                                  </select>
+                                </td>
+                                <td><strong>{{ selectedCandidate.defaultMetric }}</strong></td>
+                                <td><input class="grid-input numeric-input" type="number" min="0.000001" step="0.000001" [value]="conversion.conversionRate || ''" (change)="updateExistingProductConversion(product.itemId, conversionIndex, 'conversionRate', $any($event.target).value)" /></td>
+                                <td class="conversion-example">1 {{ conversion.fromMetric || 'unit' }} = {{ formatNumber(conversion.conversionRate) }} {{ selectedCandidate.defaultMetric }}</td>
+                                <td><button type="button" class="text-button conversion-remove" (click)="removeExistingProductConversion(product.itemId, conversionIndex)">Remove</button></td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    } @else { <p class="conversion-empty">No admin-approved conversion entered yet.</p> }
+                    <p class="conversion-hint">Invoice quantity: {{ formatNumber(product.initialQuantity) }} {{ product.initialMetric }}. Inventory is stored in {{ selectedCandidate.defaultMetric }}.</p>
+                  </section>
+                }
+              }
             }
 
             @if (getResolution(product.itemId) === 'NewProduct') {
@@ -359,9 +460,17 @@
                               </select>
                             </td>
                             <td>
-                              <select class="grid-input" [value]="conversion.toMetric" (change)="updateUnitConversion(product.itemId, conversionIndex, 'toMetric', $any($event.target).value)" [attr.aria-label]="'Conversion target unit ' + (conversionIndex + 1)">
-                                <option value="">Select unit</option>
-                                @for (metric of metricOptions; track metric.value) { <option [value]="metric.value">{{ metric.label }}</option> }
+                              <select
+                                class="grid-input"
+                                [value]="product.defaultMetric"
+                                disabled
+                                [attr.aria-label]="'Conversion target unit ' + (conversionIndex + 1)"
+                              >
+                                @for (metric of metricOptions; track metric.value) {
+                                  @if (metric.value === product.defaultMetric) {
+                                    <option [value]="metric.value">{{ metric.label }}</option>
+                                  }
+                                }
                               </select>
                             </td>
                             <td>
